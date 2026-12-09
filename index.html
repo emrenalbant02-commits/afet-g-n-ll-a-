@@ -1,0 +1,1288 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Afet anında gönüllü kaydı, yetkinlik doğrulama ve konuma göre akıllı görev eşleştirme. Gönüllü paneli, koordinasyon merkezi ve saha haritası içeren çalışan prototip.">
+<meta name="theme-color" content="#090e1a">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Afet Gönüllü Ağı">
+<meta property="og:description" content="Afet anında gönüllü kaydı, yetkinlik doğrulama ve konuma göre akıllı görev eşleştirme. Gönüllü paneli, koordinasyon merkezi ve saha haritası içeren çalışan prototip.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff7a1a'/%3E%3Cpath d='M9 21h14v-4a7 7 0 0 0-14 0z' fill='%23090e1a'/%3E%3Crect x='8' y='23' width='16' height='3' rx='1.5' fill='%23090e1a'/%3E%3C/svg%3E">
+<style>html,body{margin:0}[hidden]{display:none!important}</style>
+<title>Afet Gönüllü Ağı</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+tailwind.config = {
+  theme: { extend: {
+    colors: {
+      bg: 'rgb(var(--c-bg) / <alpha-value>)',
+      panel: 'rgb(var(--c-panel) / <alpha-value>)',
+      raised: 'rgb(var(--c-raised) / <alpha-value>)',
+      line: 'rgb(var(--c-line) / <alpha-value>)',
+      ink: 'rgb(var(--c-ink) / <alpha-value>)',
+      mute: 'rgb(var(--c-mute) / <alpha-value>)',
+      orange: 'rgb(var(--c-orange) / <alpha-value>)',
+      red: 'rgb(var(--c-red) / <alpha-value>)',
+      green: 'rgb(var(--c-green) / <alpha-value>)',
+      blue: 'rgb(var(--c-blue) / <alpha-value>)',
+      water: 'rgb(var(--c-water) / <alpha-value>)',
+      land: 'rgb(var(--c-land) / <alpha-value>)'
+    },
+    fontFamily: {
+      display: ['"Barlow Condensed"', '"Arial Narrow"', 'sans-serif'],
+      sans: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'],
+      mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace']
+    }
+  } }
+};
+</script>
+<style>
+/* Düzen: sabit üst bar (rol değiştirici + bağlantı anahtarı), altında tek sütun gönüllü paneli veya geniş koordinasyon panosu.
+   Bilinçli olarak tek görünüm: koyu lacivert operasyon odası, acil durum turuncusu / kırmızısı / yeşili. */
+:root {
+  --c-bg: 9 14 26;
+  --c-panel: 16 24 42;
+  --c-raised: 25 37 64;
+  --c-line: 46 61 94;
+  --c-ink: 236 241 250;
+  --c-mute: 150 165 196;
+  --c-orange: 255 122 26;
+  --c-red: 255 76 76;
+  --c-green: 46 204 113;
+  --c-blue: 96 170 255;
+  --c-water: 8 22 40;
+  --c-land: 21 34 60;
+  color-scheme: dark;
+}
+body { background: rgb(var(--c-bg)); color: rgb(var(--c-ink)); font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 15px; line-height: 1.45; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 60; background: rgb(var(--c-panel)); }
+.wrap { max-width: 1320px; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { text-wrap: balance; }
+.tnum { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid rgb(var(--c-orange)); outline-offset: 2px; }
+@keyframes alarm { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--c-red) / .55); } 50% { box-shadow: 0 0 0 10px rgb(var(--c-red) / 0); } }
+@keyframes blink { 50% { opacity: .3; } }
+.alarm { animation: alarm 1.6s infinite; }
+.blink { animation: blink 1.1s infinite; }
+@media (prefers-reduced-motion: reduce) { .alarm, .blink { animation: none; } }
+input, select, textarea { font: inherit; }
+.mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+</style>
+
+</head>
+<body>
+<noscript><p style="padding:24px;font-family:system-ui,sans-serif">Afet Gönüllü Ağı çalışmak için JavaScript gerektirir. Lütfen tarayıcınızda JavaScript'i etkinleştirin.</p></noscript>
+<div id="root"><p style="padding:24px;font-family:system-ui,sans-serif;color:#94a5c4">Koordinasyon paneli yükleniyor…</p></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://unpkg.com/lucide-react@0.469.0/dist/umd/lucide-react.min.js"></script>
+
+<script id="app">
+const { useState, useMemo, useEffect, useRef, Fragment } = React;
+const html = htm.bind(React.createElement);
+const LR = window.LucideReact || window.lucideReact || window['lucide-react'] || {};
+const Icon = ({ n, s = 16, className }) => {
+  const C = LR[n];
+  return C ? React.createElement(C, { size: s, className, 'aria-hidden': true }) : null;
+};
+
+/* ---------- Sabitler ---------- */
+const SKILLS = [
+  { id: 'ilkyardim', label: 'İlk Yardım', icon: 'HeartPulse' },
+  { id: 'akb', label: 'Arama-Kurtarma (Enkaz)', short: 'Arama-Kurtarma', icon: 'LifeBuoy' },
+  { id: 'lojistik', label: 'Lojistik ve Depolama', short: 'Lojistik', icon: 'Package' },
+  { id: 'psiko', label: 'Psikososyal Destek', short: 'Psikososyal', icon: 'Brain' },
+  { id: 'dil', label: 'Yabancı Dil / Tercümanlık', short: 'Tercümanlık', icon: 'Languages' },
+  { id: 'agirvasita', label: 'Ağır Vasıta / İş Makinesi', short: 'İş Makinesi', icon: 'Truck' },
+  { id: 'asci', label: 'Aşçılık / İaşe', short: 'İaşe', icon: 'ChefHat' },
+  { id: 'telsiz', label: 'Telsiz / Haberleşme', short: 'Telsiz', icon: 'Radio' },
+  { id: 'saglik', label: 'Sağlık Personeli', short: 'Sağlık', icon: 'Stethoscope' }
+];
+const SK = Object.fromEntries(SKILLS.map(s => [s.id, s]));
+const skShort = id => (SK[id] && (SK[id].short || SK[id].label)) || id;
+const EQUIP = ['Jeneratör', 'İlk Yardım Çantası', '4x4 Araç', 'Telsiz', 'Çadır', 'Kazma-Kürek Seti', 'Kask-Yelek', 'Uydu Telefonu', 'Kamyonet', 'Soba / Isıtıcı'];
+const EQ_FOR = {
+  akb: ['4x4 Araç', 'Kazma-Kürek Seti', 'Kask-Yelek'],
+  ilkyardim: ['İlk Yardım Çantası'],
+  saglik: ['İlk Yardım Çantası'],
+  lojistik: ['Kamyonet', 'Jeneratör'],
+  telsiz: ['Telsiz', 'Uydu Telefonu'],
+  asci: ['Soba / Isıtıcı', 'Çadır'],
+  psiko: ['Çadır'],
+  agirvasita: [],
+  dil: []
+};
+const BLOODS = ['A Rh+', 'A Rh-', 'B Rh+', 'B Rh-', 'AB Rh+', 'AB Rh-', '0 Rh+', '0 Rh-'];
+const DIST = [
+  { n: 'Avcılar', x: 9, y: 37, lat: 40.9792, lng: 28.7214 },
+  { n: 'Bakırköy', x: 25, y: 41, lat: 40.9819, lng: 28.8772 },
+  { n: 'Fatih', x: 38, y: 34, lat: 41.0186, lng: 28.9397 },
+  { n: 'Beyoğlu', x: 45, y: 26, lat: 41.0369, lng: 28.977 },
+  { n: 'Şişli', x: 42, y: 15, lat: 41.0602, lng: 28.9877 },
+  { n: 'Beşiktaş', x: 49, y: 21, lat: 41.0422, lng: 29.0067 },
+  { n: 'Sarıyer', x: 49, y: 6, lat: 41.1667, lng: 29.0572 },
+  { n: 'Üsküdar', x: 62, y: 29, lat: 41.0226, lng: 29.0153 },
+  { n: 'Kadıköy', x: 63, y: 40, lat: 40.9909, lng: 29.0303 },
+  { n: 'Ümraniye', x: 76, y: 23, lat: 41.0165, lng: 29.1248 },
+  { n: 'Ataşehir', x: 74, y: 34, lat: 40.9833, lng: 29.1167 },
+  { n: 'Maltepe', x: 80, y: 45, lat: 40.935, lng: 29.1553 },
+  { n: 'Pendik', x: 91, y: 53, lat: 40.875, lng: 29.2333 }
+];
+const URG = {
+  kritik: { label: 'Kritik', rank: 0, tone: 'red' },
+  yuksek: { label: 'Yüksek', rank: 1, tone: 'orange' },
+  normal: { label: 'Normal', rank: 2, tone: 'blue' }
+};
+const STAT = {
+  available: { label: 'Aktif / Müsait', tone: 'green' },
+  on_mission: { label: 'Görevde', tone: 'orange' },
+  passive: { label: 'Pasif', tone: 'mute' }
+};
+const KM = 0.55;
+
+/* ---------- Yardımcılar ---------- */
+const cx = (...a) => a.filter(Boolean).join(' ');
+const initials = n => n.split(' ').map(p => p[0]).slice(0, 2).join('');
+const nowStr = () => new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+const hash = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+const jit = (id, k, r) => ((hash(id + k) % 1000) / 1000 - 0.5) * 2 * r;
+const dOf = n => DIST.find(d => d.n === n) || DIST[0];
+const posIn = (district, id, r = 2.6) => {
+  const d = dOf(district);
+  return { x: +(d.x + jit(id, 'x', r)).toFixed(2), y: +(d.y + jit(id, 'y', r * 0.7)).toFixed(2) };
+};
+const fmtKm = k => k.toFixed(1).replace('.', ',') + ' km';
+const fmtCoord = (lat, lng) => lat.toFixed(4) + '°K  ' + lng.toFixed(4) + '°D';
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
+}
+let actx;
+function playAlarm() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const t0 = actx.currentTime;
+    [880, 660, 880, 660].forEach((f, i) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.22);
+      g.gain.exponentialRampToValueAtTime(0.1, t0 + i * 0.22 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.22 + 0.2);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t0 + i * 0.22); o.stop(t0 + i * 0.22 + 0.21);
+    });
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  } catch (e) { /* ses engellenmiş olabilir */ }
+}
+const ALERTED = new Set();
+let FOCUS_SEEN = 0;
+
+/* ---------- Görev bilgi paketi (lider, toplanma alanı, talimatlar) ---------- */
+const LEADERS = [
+  { name: 'Ali Rıza Güneş', role: 'Saha Koordinatörü', phone: '0555 310 44 10' },
+  { name: 'Nermin Taş', role: 'Ekip Lideri', phone: '0542 780 21 05' },
+  { name: 'Orhan Yavuz', role: 'Ekip Lideri', phone: '0533 902 17 63' },
+  { name: 'Dilek Sarı', role: 'Lojistik Sorumlusu', phone: '0505 224 90 71' }
+];
+const SITES = ['Millet Bahçesi', 'Spor Kompleksi', 'Stadyum Otoparkı', 'Belediye Meydanı', 'Sahil Parkı'];
+const STEP_FOR = {
+  ilkyardim: 'Triyaj masasını kur ve yaralı kayıt formunu başlat.',
+  akb: 'Güvenlik şeridi çekilmeden enkaza girme; arama sektörünü ekip liderinden teslim al.',
+  lojistik: 'Gelen malzemeyi say, etiketle ve depo düzenine göre sıraya diz.',
+  psiko: 'Etkilenen ailelerle sakin bir alanda görüş; ilk psikososyal destek formunu doldur.',
+  dil: 'Tercüman olarak ekip liderinin yanında dur ve yabancı ekiplerle iletişimi sağla.',
+  agirvasita: 'İş makinesini kullanmadan önce kontrol et ve operatör defterini imzala.',
+  asci: 'Mutfak hijyen kontrolünü yap ve vardiya başına porsiyon planını teyit et.',
+  telsiz: 'Telsiz kanalını test et; 15 dakikada bir saha durum raporu ver.',
+  saglik: 'Sahra hastanesi triyaj ve kayıt akışına bağlan; ilaç stok listesini kontrol et.'
+};
+function makeBrief(district, skills, id) {
+  const d = dOf(district), h = hash(id);
+  return {
+    leader: LEADERS[h % LEADERS.length],
+    assembly: {
+      name: district + ' ' + SITES[(h >> 3) % SITES.length],
+      addr: district + ', İstanbul · ' + (1 + (h % 4)) + '. kapı girişi',
+      lat: d.lat + jit(id, 'a', 0.006),
+      lng: d.lng + jit(id, 'b', 0.008),
+      x: d.x + jit(id, 'ax', 1.5),
+      y: d.y + jit(id, 'ay', 1)
+    },
+    steps: ['Toplanma alanına ulaş, ekip liderine check-in yap ve yelek / kimlik kartını al.']
+      .concat(skills.map(s => STEP_FOR[s]).filter(Boolean))
+      .concat(['Görev sonunda ekip liderinden çıkış onayı al, ardından "Görevi Tamamla"ya bas.'])
+  };
+}
+
+/* ---------- Örnek veri ---------- */
+const mkV = (id, name, blood, district, emName, emPhone, skills, equip, status, cert, phone) =>
+  ({ id, name, blood, city: 'İstanbul', district, emName, emPhone, skills, equip, status, cert, phone, ...posIn(district, id) });
+const mkT = (id, title, urgency, district, region, needed, skills, status, assignments, created) =>
+  ({ id, title, urgency, district, region, needed, skills, status, assignments, created, ...posIn(district, id, 2), ...makeBrief(district, skills, id) });
+
+function extraVolunteers() {
+  const names = ['Berk Özdemir', 'Nur Şimşek', 'Kaan Yücel', 'Seda Korkmaz', 'İbrahim Aslan', 'Pınar Doğan', 'Yasin Türk', 'Buse Acar', 'Murat Eren', 'Ebru Karaca', 'Onur Çakır', 'Hilal Bulut', 'Serkan Uçar', 'Dilara Kurt', 'Tolga Yıldırım', 'Ceren Arı', 'Volkan Taş', 'Melike Sönmez', 'Alper Güneş', 'Gizem Ateş', 'Rıza Kaplan', 'Aylin Duman'];
+  const combos = [['akb', 'ilkyardim'], ['saglik', 'psiko'], ['lojistik', 'agirvasita'], ['asci', 'lojistik'], ['telsiz', 'akb'], ['dil', 'psiko'], ['ilkyardim', 'telsiz'], ['saglik', 'ilkyardim']];
+  const phone = n => '05' + (30 + (n % 20)) + ' ' + (100 + (n * 37) % 900) + ' ' + (10 + (n * 13) % 90) + ' ' + (10 + (n * 29) % 90);
+  return names.map((name, i) => {
+    const sk = combos[i % combos.length];
+    const eq = Array.from(new Set(sk.map(s => (EQ_FOR[s] || [])[0]).filter(Boolean)));
+    return mkV('v' + (19 + i), name, BLOODS[(i * 3) % 8], DIST[(i * 5 + 2) % DIST.length].n, names[(i + 7) % names.length], phone(i + 3), sk, eq,
+      i % 7 === 3 ? 'passive' : 'available', i % 5 === 2 ? 'pending' : 'approved', phone(i + 11));
+  });
+}
+function seed() {
+  const volunteers = [
+    mkV('v1', 'Zeynep Arslan', 'A Rh+', 'Kadıköy', 'Murat Arslan', '0532 411 20 36', ['saglik', 'ilkyardim'], ['İlk Yardım Çantası'], 'available', 'approved', '0533 618 42 07'),
+    mkV('v2', 'Mehmet Demir', '0 Rh+', 'Fatih', 'Sevgi Demir', '0541 220 18 74', ['akb', 'agirvasita'], ['4x4 Araç', 'Kazma-Kürek Seti'], 'available', 'approved', '0535 902 11 48'),
+    mkV('v3', 'Ayşe Kaya', 'B Rh+', 'Üsküdar', 'Hakan Kaya', '0505 337 61 29', ['psiko', 'dil'], [], 'available', 'approved', '0536 410 77 23'),
+    mkV('v4', 'Emre Yıldız', 'A Rh-', 'Bakırköy', 'Gamze Yıldız', '0544 712 03 85', ['lojistik', 'agirvasita'], ['Kamyonet', 'Jeneratör'], 'available', 'approved', '0537 225 90 14'),
+    mkV('v5', 'Fatma Çelik', 'AB Rh+', 'Beşiktaş', 'Kemal Çelik', '0552 148 36 70', ['asci', 'lojistik'], ['Soba / Isıtıcı', 'Çadır'], 'available', 'approved', '0538 771 05 62'),
+    mkV('v6', 'Burak Şahin', '0 Rh-', 'Ümraniye', 'Nuray Şahin', '0530 904 27 18', ['telsiz', 'ilkyardim'], ['Telsiz', 'Uydu Telefonu'], 'available', 'pending', '0539 316 48 90'),
+    mkV('v7', 'Elif Aydın', 'B Rh-', 'Ataşehir', 'Can Aydın', '0543 862 15 04', ['saglik', 'ilkyardim'], ['İlk Yardım Çantası'], 'on_mission', 'approved', '0531 540 22 81'),
+    mkV('v8', 'Mustafa Koç', 'A Rh+', 'Pendik', 'Sibel Koç', '0507 653 98 12', ['akb', 'ilkyardim'], ['4x4 Araç', 'Kask-Yelek'], 'on_mission', 'approved', '0532 188 64 30'),
+    mkV('v9', 'Selin Öztürk', 'AB Rh-', 'Şişli', 'Deniz Öztürk', '0546 291 70 53', ['dil', 'psiko'], [], 'available', 'pending', '0534 927 15 06'),
+    mkV('v10', 'Hasan Polat', '0 Rh+', 'Avcılar', 'Leyla Polat', '0551 430 82 61', ['agirvasita', 'lojistik'], ['Kamyonet'], 'passive', 'approved', '0535 664 09 27'),
+    mkV('v11', 'Gül Erdoğan', 'B Rh+', 'Maltepe', 'Yusuf Erdoğan', '0533 075 41 96', ['asci'], ['Çadır', 'Soba / Isıtıcı'], 'available', 'approved', '0537 318 52 74'),
+    mkV('v12', 'Cem Aksoy', 'A Rh+', 'Sarıyer', 'Aslı Aksoy', '0542 516 29 03', ['akb', 'telsiz'], ['Telsiz', 'Kask-Yelek', '4x4 Araç'], 'available', 'approved', '0530 842 17 65'),
+    mkV('v13', 'Derya Kılıç', '0 Rh+', 'Beyoğlu', 'Orhan Kılıç', '0505 189 74 32', ['saglik', 'psiko'], ['İlk Yardım Çantası'], 'available', 'approved', '0538 205 63 19'),
+    mkV('v14', 'Oğuz Tan', 'AB Rh+', 'Kadıköy', 'Esra Tan', '0544 327 06 58', ['lojistik', 'telsiz'], ['Jeneratör', 'Telsiz'], 'on_mission', 'approved', '0531 779 40 82'),
+    mkV('v15', 'Merve Güler', 'A Rh-', 'Fatih', 'Bülent Güler', '0553 614 85 27', ['ilkyardim', 'dil'], ['İlk Yardım Çantası'], 'available', 'pending', '0536 093 21 74'),
+    mkV('v16', 'Kerem Bozkurt', 'B Rh+', 'Bakırköy', 'Hülya Bozkurt', '0541 702 39 18', ['akb', 'agirvasita'], ['4x4 Araç', 'Jeneratör', 'Kazma-Kürek Seti'], 'available', 'approved', '0532 456 70 93'),
+    mkV('v17', 'Tuğba Yalçın', '0 Rh-', 'Üsküdar', 'Selim Yalçın', '0507 248 51 60', ['asci', 'ilkyardim'], ['Soba / Isıtıcı'], 'passive', 'approved', '0537 580 14 38'),
+    mkV('v18', 'Barış Avcı', 'A Rh+', 'Ümraniye', 'Gül Avcı', '0530 395 27 84', ['lojistik', 'agirvasita'], ['Kamyonet'], 'available', 'approved', '0539 127 68 05')
+  ].concat(extraVolunteers());
+  const tasks = [
+    mkT('t1', 'Bölge 4 Sahra Hastanesi Lojistik Desteği', 'kritik', 'Bakırköy', 'Bölge 4', 4, ['lojistik', 'saglik'], 'active',
+      { v7: { status: 'accepted', at: '08:41' }, v14: { status: 'accepted', at: '08:47' }, v1: { status: 'pending', at: '09:05' } }, '08:30'),
+    mkT('t2', 'Enkaz Altı Arama-Kurtarma Takviyesi (Atatürk Mah.)', 'kritik', 'Fatih', 'Bölge 2', 6, ['akb', 'ilkyardim'], 'active',
+      { v8: { status: 'accepted', at: '08:52' } }, '08:35'),
+    mkT('t3', 'Geçici Barınma Alanı Aşevi Kurulumu', 'yuksek', 'Kadıköy', 'Bölge 6', 3, ['asci', 'lojistik'], 'open', {}, '09:10'),
+    mkT('t4', 'Çocuk Alanı Psikososyal Destek Çadırı', 'normal', 'Üsküdar', 'Bölge 5', 2, ['psiko'], 'open', {}, '09:20'),
+    mkT('t5', 'Toplanma Alanı Jeneratör ve Aydınlatma Kurulumu', 'yuksek', 'Ümraniye', 'Bölge 7', 2, ['lojistik', 'telsiz'], 'completed',
+      { v6: { status: 'completed', at: '07:58' }, v18: { status: 'completed', at: '08:02' } }, '07:20')
+  ];
+  const feed = [
+    { id: 'f1', time: '09:20', text: 'Yeni görev: Çocuk Alanı Psikososyal Destek Çadırı', tone: 'blue' },
+    { id: 'f2', time: '09:05', text: 'Zeynep Arslan\'a görev bildirimi gönderildi', tone: 'orange' },
+    { id: 'f3', time: '08:52', text: 'Mustafa Koç görevi kabul etti: Enkaz Altı Arama-Kurtarma', tone: 'green' },
+    { id: 'f4', time: '08:47', text: 'Oğuz Tan görevi kabul etti: Sahra Hastanesi Lojistik', tone: 'green' }
+  ];
+  return { volunteers, tasks, feed, curId: 'v1' };
+}
+const KEY = 'afet-gonullu-agi-v2';
+function loadState() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      if (Array.isArray(s.volunteers) && s.volunteers.length && Array.isArray(s.tasks)) return s;
+    }
+  } catch (e) { /* önbellek yok */ }
+  return seed();
+}
+
+/* ---------- Akıllı eşleştirme ---------- */
+function rankFor(vs, t) {
+  const taken = t.assignments || {};
+  const eqWanted = t.skills.flatMap(s => EQ_FOR[s] || []);
+  return vs.filter(v => v.status === 'available' && !taken[v.id]).map(v => {
+    const matched = t.skills.filter(s => v.skills.includes(s));
+    if (!matched.length) return null;
+    const km = Math.hypot(v.x - t.x, v.y - t.y) * KM;
+    const skillS = matched.length / t.skills.length;
+    const distS = Math.max(0, 1 - km / 45);
+    const certS = v.cert === 'approved' ? 1 : 0.55;
+    const eq = v.equip.some(e => eqWanted.includes(e));
+    const score = Math.round((skillS * 0.45 + distS * 0.35 + certS * 0.12 + (eq ? 1 : 0) * 0.08) * 100);
+    return { v, score, km, matched, eq, parts: { skill: Math.round(skillS * 100), dist: Math.round(distS * 100) } };
+  }).filter(Boolean).sort((a, b) => b.score - a.score);
+}
+const counts = t => {
+  const o = { pending: 0, accepted: 0, completed: 0, declined: 0 };
+  Object.values(t.assignments || {}).forEach(a => { if (o[a.status] !== undefined) o[a.status]++; });
+  return o;
+};
+
+/* ---------- Küçük arayüz parçaları ---------- */
+const PANEL = 'rounded-md border border-line bg-panel';
+const FIELD = 'w-full min-h-[44px] rounded-md bg-bg border border-line px-3 text-ink placeholder:text-mute focus:border-orange';
+const BTN = 'inline-flex items-center justify-center gap-2 rounded-md font-semibold min-h-[44px] px-4 transition disabled:opacity-40 disabled:cursor-not-allowed';
+const B_PRIMARY = BTN + ' bg-orange text-bg hover:brightness-110';
+const B_GREEN = BTN + ' bg-green text-bg hover:brightness-110';
+const B_RED = BTN + ' border border-red text-red hover:bg-red/10';
+const B_GHOST = BTN + ' border border-line text-ink hover:bg-raised';
+const TONE = {
+  red: 'bg-red/15 text-red border-red/50',
+  orange: 'bg-orange/15 text-orange border-orange/50',
+  green: 'bg-green/15 text-green border-green/50',
+  blue: 'bg-blue/15 text-blue border-blue/50',
+  mute: 'bg-raised text-mute border-line'
+};
+const DOT = { red: 'bg-red', orange: 'bg-orange', green: 'bg-green', blue: 'bg-blue', mute: 'bg-mute' };
+
+const Pill = ({ tone = 'mute', children }) => html`<span className=${cx('inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-xs font-semibold whitespace-nowrap', TONE[tone])}>${children}</span>`;
+const SkillTag = ({ id, hit }) => html`<span className=${cx('inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-xs', hit ? 'border-green/60 bg-green/10 text-green' : 'border-line bg-raised text-ink')}><${Icon} n=${SK[id] ? SK[id].icon : ''} s=${12} />${skShort(id)}</span>`;
+const Chip = ({ on, onClick, icon, children }) => html`<button type="button" aria-pressed=${on} onClick=${onClick} className=${cx('inline-flex items-center gap-1.5 rounded-sm border px-3 min-h-[40px] text-sm font-medium transition', on ? 'border-orange bg-orange/15 text-orange' : 'border-line bg-bg text-ink hover:border-mute')}>${icon ? html`<${Icon} n=${icon} s=${15} />` : null}${children}</button>`;
+const Seg = ({ options, value, onChange, label }) => html`<div role="group" aria-label=${label} className="grid gap-1 p-1 rounded-md bg-bg border border-line" style=${{ gridTemplateColumns: 'repeat(' + options.length + ', minmax(0, 1fr))' }}>
+  ${options.map(o => html`<button key=${o.v} type="button" aria-pressed=${value === o.v} onClick=${() => onChange(o.v)} className=${cx('min-h-[40px] rounded-sm px-2 text-sm font-semibold transition', value === o.v ? (o.cls || 'bg-orange text-bg') : 'text-mute hover:text-ink hover:bg-raised')}>${o.l}</button>`)}
+</div>`;
+const Field = ({ id, label, error, children }) => html`<div className="flex flex-col gap-1.5">
+  <label htmlFor=${id} className="text-sm font-medium text-mute">${label}</label>
+  ${children}
+  ${error ? html`<p className="text-sm text-red">${error}</p>` : null}
+</div>`;
+const CopyBtn = ({ text, c, label }) => html`<button type="button" className=${cx(B_GHOST, 'min-h-[36px] px-2.5 text-sm')} onClick=${async () => { const ok = await copyText(text); c.toast(ok ? 'Kopyalandı' : 'Kopyalanamadı. Metni seçip kopyalayabilirsin.', ok ? 'green' : 'orange'); }}><${Icon} n="Copy" s=${14} />${label || 'Kopyala'}</button>`;
+
+/* ---------- Harita ---------- */
+const MapBase = () => html`<${Fragment}>
+  <rect x="0" y="0" width="100" height="62" className="fill-water" />
+  <polygon points="0,0 55,0 56,8 52,16 52,26 55,34 54,40 46,44 34,47 18,48 0,46" className="fill-land stroke-line" strokeWidth="0.3" />
+  <polygon points="59,0 100,0 100,62 70,62 64,54 60,46 58,38 57,28 58,18 60,8" className="fill-land stroke-line" strokeWidth="0.3" />
+  <text x="38" y="57" className="fill-mute" fontSize="2.1" textAnchor="middle" letterSpacing="0.4">MARMARA DENİZİ</text>
+  <text x="56.4" y="2.6" className="fill-mute" fontSize="1.6" textAnchor="middle">BOĞAZ</text>
+<//>`;
+const urgFill = u => ({ kritik: 'fill-red', yuksek: 'fill-orange', normal: 'fill-blue' }[u]);
+const urgStroke = u => ({ kritik: 'stroke-red', yuksek: 'stroke-orange', normal: 'stroke-blue' }[u]);
+const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+function MiniMap({ a }) {
+  return html`<svg viewBox="0 0 100 62" className="w-full h-auto block rounded-md border border-line" role="img" aria-label=${'Toplanma alanı: ' + a.name}>
+    <${MapBase} />
+    <circle cx=${a.x} cy=${a.y} r="5" className="fill-green/20 stroke-green" strokeWidth="0.4" />
+    <polygon points=${(a.x) + ',' + (a.y - 3) + ' ' + (a.x + 2.4) + ',' + (a.y + 1.6) + ' ' + (a.x - 2.4) + ',' + (a.y + 1.6)} className="fill-green stroke-bg" strokeWidth="0.3" />
+  </svg>`;
+}
+
+function FieldMap({ c, sel, setSel, goOps }) {
+  const [dsel, setDsel] = useState(null);
+  const open = c.tasks.filter(t => t.status !== 'completed');
+  const stats = useMemo(() => {
+    const m = {};
+    DIST.forEach(d => { m[d.n] = { total: 0, avail: 0, field: 0, passive: 0 }; });
+    c.volunteers.forEach(v => {
+      const o = m[v.district]; if (!o) return;
+      o.total++;
+      if (v.status === 'available') o.avail++;
+      else if (v.status === 'on_mission') o.field++;
+      else o.passive++;
+    });
+    return m;
+  }, [c.volunteers]);
+  const reduce = reduceMotion();
+  const selTask = c.tasks.find(t => t.id === sel);
+  const dInfo = dsel ? stats[dsel] : null;
+  const dTasks = dsel ? open.filter(t => t.district === dsel) : [];
+  return html`<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className=${cx(PANEL, 'p-3')}>
+      <svg viewBox="0 0 100 62" className="w-full h-auto block rounded-md" role="img" aria-label="İstanbul saha durum haritası: ilçe bazında gönüllü yoğunluğu ve görev noktaları">
+        <${MapBase} />
+        ${DIST.map(d => {
+          const o = stats[d.n];
+          const r = 2.4 + Math.sqrt(o.total) * 1.5;
+          return html`<g key=${d.n} role="button" tabIndex="0" aria-label=${d.n + ': ' + o.total + ' gönüllü'} className="cursor-pointer" onClick=${() => setDsel(d.n)} onKeyDown=${e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDsel(d.n); } }}>
+            <circle cx=${d.x} cy=${d.y} r=${r} className=${cx('stroke-orange', dsel === d.n ? 'fill-orange/40' : 'fill-orange/20')} strokeWidth=${dsel === d.n ? 0.6 : 0.3} />
+            <text x=${d.x} y=${d.y + r + 2.3} textAnchor="middle" fontSize="1.7" className="fill-ink">${d.n}</text>
+          </g>`;
+        })}
+        ${c.volunteers.map(v => html`<circle key=${v.id} cx=${v.x} cy=${v.y} r="0.6" className=${v.status === 'available' ? 'fill-green' : v.status === 'on_mission' ? 'fill-orange' : 'fill-mute'} />`)}
+        ${DIST.map(d => html`<text key=${'n' + d.n} x=${d.x} y=${d.y + 0.7} textAnchor="middle" fontSize="2.2" className="fill-ink font-semibold pointer-events-none">${stats[d.n].total}</text>`)}
+        ${open.map(t => html`<g key=${t.id} transform=${'translate(' + t.x + ' ' + t.y + ')'} role="button" tabIndex="0" aria-label=${'Görev: ' + t.title} className="cursor-pointer" onClick=${() => setSel(t.id)} onKeyDown=${e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(t.id); } }}>
+          ${t.urgency === 'kritik' && !reduce ? html`<circle r="2.6" className="fill-none stroke-red" strokeWidth="0.4"><animate attributeName="r" values="2.6;6.5;2.6" dur="2s" repeatCount="indefinite" /><animate attributeName="opacity" values="0.9;0;0.9" dur="2s" repeatCount="indefinite" /></circle>` : null}
+          ${sel === t.id ? html`<circle r="4" className="fill-none stroke-ink" strokeWidth="0.45" />` : null}
+          <polygon points="0,-2.7 2.3,0 0,2.7 -2.3,0" className=${cx(urgFill(t.urgency), 'stroke-bg')} strokeWidth="0.35" />
+        </g>`)}
+      </svg>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-mute">
+        <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rotate-45 bg-red"></span>Kritik görev</span>
+        <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rotate-45 bg-orange"></span>Yüksek</span>
+        <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rotate-45 bg-blue"></span>Normal</span>
+        <span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-green"></span>Müsait gönüllü</span>
+        <span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-orange"></span>Sahada</span>
+        <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-full border border-orange bg-orange/20"></span>Daire büyüklüğü: ilçedeki gönüllü sayısı</span>
+      </div>
+    </div>
+    <div className="flex flex-col gap-4 min-w-0">
+      <div className=${cx(PANEL, 'p-4')}>
+        <h3 className="font-display text-xl font-bold tracking-wide">${dsel ? dsel + ' ilçesi' : 'İlçe seç'}</h3>
+        ${dInfo ? html`<${Fragment}><dl className="mt-2 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-md bg-bg border border-line p-2"><dd className="font-display text-2xl font-bold text-green tnum">${dInfo.avail}</dd><dt className="text-xs text-mute">Müsait</dt></div>
+          <div className="rounded-md bg-bg border border-line p-2"><dd className="font-display text-2xl font-bold text-orange tnum">${dInfo.field}</dd><dt className="text-xs text-mute">Sahada</dt></div>
+          <div className="rounded-md bg-bg border border-line p-2"><dd className="font-display text-2xl font-bold text-mute tnum">${dInfo.passive}</dd><dt className="text-xs text-mute">Pasif</dt></div>
+        </dl>
+        <p className="mt-3 text-sm text-mute">${dTasks.length ? dTasks.length + ' açık görev bu ilçede.' : 'Bu ilçede açık görev yok.'}</p><//>` : html`<p className="mt-1 text-sm text-mute">Haritada bir ilçeye dokun; müsait, sahadaki ve pasif gönüllü sayılarını gör.</p>`}
+      </div>
+      <div className=${cx(PANEL, 'p-4')}>
+        <h3 className="font-display text-xl font-bold tracking-wide">Açık görevler</h3>
+        <ul className="mt-2 flex flex-col gap-2">
+          ${open.map(t => html`<li key=${t.id}><button type="button" onClick=${() => setSel(t.id)} className=${cx('w-full text-left rounded-md border p-2.5 transition', sel === t.id ? 'border-orange bg-raised' : 'border-line hover:bg-raised')}>
+            <span className="flex items-center gap-2"><${Pill} tone=${URG[t.urgency].tone}>${URG[t.urgency].label}<//><span className="text-xs text-mute">${t.district}</span></span>
+            <span className="mt-1 block text-sm font-medium">${t.title}</span>
+          </button></li>`)}
+        </ul>
+        ${selTask ? html`<button type="button" className=${cx(B_PRIMARY, 'mt-3 w-full')} onClick=${goOps}><${Icon} n="ClipboardList" s=${16} />Seçili görevi eşleştirmede aç</button>` : null}
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------- Koordinasyon paneli ---------- */
+function Kpi({ icon, tone, label, value, sub, live }) {
+  const box = { orange: 'bg-orange/15 text-orange', green: 'bg-green/15 text-green', red: 'bg-red/15 text-red', blue: 'bg-blue/15 text-blue' }[tone];
+  return html`<div className=${cx(PANEL, 'p-4 flex items-start gap-3 min-w-0')}>
+    <div className=${cx('grid place-items-center h-11 w-11 shrink-0 rounded-md', box)}><${Icon} n=${icon} s=${22} /></div>
+    <div className="min-w-0">
+      <div className="text-sm text-mute flex items-center gap-2">${label}${live ? html`<span className="h-2 w-2 rounded-full bg-green blink" aria-hidden="true"></span>` : null}</div>
+      <div className="font-display text-4xl font-bold leading-none tnum mt-1">${value}</div>
+      <div className="text-xs text-mute mt-1">${sub}</div>
+    </div>
+  </div>`;
+}
+
+function TaskForm({ onCreate, onCancel }) {
+  const [f, setF] = useState({ title: '', urgency: 'kritik', district: 'Bakırköy', region: '', needed: 3, skills: [] });
+  const set = (k, v) => setF(s => ({ ...s, [k]: v }));
+  const tog = id => set('skills', f.skills.includes(id) ? f.skills.filter(x => x !== id) : f.skills.concat([id]));
+  const ok = f.title.trim().length >= 4 && f.skills.length > 0;
+  return html`<form className=${cx(PANEL, 'p-4 flex flex-col gap-4 border-orange/60')} onSubmit=${e => { e.preventDefault(); if (ok) onCreate({ ...f, title: f.title.trim(), region: f.region.trim() }); }}>
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="font-display text-xl font-bold tracking-wide">Yeni afet görevi</h3>
+      <button type="button" className=${cx(B_GHOST, 'min-h-[36px] px-3 text-sm')} onClick=${() => setF({ title: 'Bölge 7 Çadırkent Gıda ve Su Dağıtımı', urgency: 'yuksek', district: 'Maltepe', region: 'Bölge 7', needed: 3, skills: ['lojistik', 'asci'] })}>Örnek doldur</button>
+    </div>
+    <${Field} id="tf-title" label="Görev başlığı">
+      <input id="tf-title" className=${FIELD} value=${f.title} onInput=${e => set('title', e.target.value)} placeholder="Örn: Bölge 4 Sahra Hastanesi Lojistik Desteği" />
+    <//>
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium text-mute">Aciliyet seviyesi</span>
+      <${Seg} label="Aciliyet" value=${f.urgency} onChange=${v => set('urgency', v)} options=${[
+        { v: 'kritik', l: 'Kritik', cls: 'bg-red text-bg' },
+        { v: 'yuksek', l: 'Yüksek', cls: 'bg-orange text-bg' },
+        { v: 'normal', l: 'Normal', cls: 'bg-blue text-bg' }]} />
+    </div>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <${Field} id="tf-dist" label="Konum (ilçe)">
+        <select id="tf-dist" className=${FIELD} value=${f.district} onChange=${e => set('district', e.target.value)}>${DIST.map(d => html`<option key=${d.n} value=${d.n}>${d.n}</option>`)}</select>
+      <//>
+      <${Field} id="tf-region" label="Bölge / not (isteğe bağlı)">
+        <input id="tf-region" className=${FIELD} value=${f.region} onInput=${e => set('region', e.target.value)} placeholder="Örn: Bölge 4" />
+      <//>
+    </div>
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium text-mute" id="tf-needed-l">Gerekli gönüllü sayısı</span>
+      <div className="flex items-center gap-3" role="group" aria-labelledby="tf-needed-l">
+        <button type="button" className=${cx(B_GHOST, 'w-11 px-0')} aria-label="Azalt" onClick=${() => set('needed', Math.max(1, f.needed - 1))}><${Icon} n="Minus" s=${18} /></button>
+        <span className="font-display text-3xl font-bold w-10 text-center tnum">${f.needed}</span>
+        <button type="button" className=${cx(B_GHOST, 'w-11 px-0')} aria-label="Artır" onClick=${() => set('needed', Math.min(30, f.needed + 1))}><${Icon} n="Plus" s=${18} /></button>
+      </div>
+    </div>
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium text-mute">Gerekli yetenekler</span>
+      <div className="flex flex-wrap gap-2">${SKILLS.map(s => html`<${Chip} key=${s.id} on=${f.skills.includes(s.id)} icon=${s.icon} onClick=${() => tog(s.id)}>${s.short || s.label}<//>`)}</div>
+    </div>
+    <div className="flex flex-wrap gap-2">
+      <button type="submit" disabled=${!ok} className=${cx(B_PRIMARY, 'flex-1')}><${Icon} n="Siren" s=${18} />Görevi oluştur ve eşleştir</button>
+      <button type="button" className=${B_GHOST} onClick=${onCancel}>Vazgeç</button>
+    </div>
+  </form>`;
+}
+
+function TaskDetail({ c, t }) {
+  const ranked = useMemo(() => rankFor(c.volunteers, t), [c.volunteers, t]);
+  const cn = counts(t);
+  const committed = cn.pending + cn.accepted + cn.completed;
+  const remaining = Math.max(0, t.needed - committed);
+  const bestN = Math.min(remaining, ranked.length);
+  const assigned = Object.entries(t.assignments).map(([vid, a]) => ({ v: c.volunteers.find(x => x.id === vid), a })).filter(x => x.v);
+  const filled = cn.accepted + cn.completed;
+  const SL = { pending: ['orange', 'Bildirim bekliyor'], accepted: ['green', 'Sahada'], declined: ['red', 'Reddetti'], completed: ['blue', 'Tamamladı'], cancelled: ['mute', 'İptal'] };
+  return html`<div className="flex flex-col gap-4 min-w-0">
+    <div className=${cx(PANEL, 'p-4')}>
+      <div className="flex flex-wrap items-center gap-2">
+        <${Pill} tone=${URG[t.urgency].tone}>${URG[t.urgency].label}<//>
+        <${Pill} tone=${t.status === 'completed' ? 'blue' : t.status === 'active' ? 'green' : 'orange'}>${t.status === 'completed' ? 'Tamamlandı' : t.status === 'active' ? 'Sahada' : 'Açık'}<//>
+        <span className="text-sm text-mute inline-flex items-center gap-1"><${Icon} n="MapPin" s=${14} />${t.region ? t.region + ' · ' : ''}${t.district}</span>
+      </div>
+      <h2 className="mt-2 font-display text-3xl font-bold leading-tight">${t.title}</h2>
+      <div className="mt-3 flex flex-wrap gap-1.5">${t.skills.map(id => html`<${SkillTag} key=${id} id=${id} />`)}</div>
+      <div className="mt-4">
+        <div className="flex items-center justify-between text-sm"><span className="text-mute">Sahadaki / gereken gönüllü</span><span className="font-semibold tnum">${filled} / ${t.needed}</span></div>
+        <div className="mt-1.5 h-2 rounded-sm bg-bg border border-line overflow-hidden"><div className="h-full bg-green" style=${{ width: Math.min(100, filled / t.needed * 100) + '%' }}></div></div>
+      </div>
+      ${t.status !== 'completed' ? html`<button type="button" className=${cx(B_GHOST, 'mt-4 min-h-[38px] text-sm')} onClick=${() => c.closeTask(t.id)}><${Icon} n="CheckCircle2" s=${16} />Görevi tamamlandı olarak kapat</button>` : null}
+    </div>
+
+    ${t.status !== 'completed' ? html`<div id="suggestions" className=${cx(PANEL, 'scroll-mt-32')}>
+      <div className="p-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-display text-xl font-bold tracking-wide">Önerilen gönüllüler</h3>
+          <p className="text-sm text-mute">${ranked.length ? ranked.length + ' uygun gönüllü bulundu. Müsait, yeteneği uyan ve konumu yakın olanlar önde.' : 'Bu görev için müsait ve yeteneği uyan gönüllü kalmadı.'}</p>
+        </div>
+        <button type="button" disabled=${bestN === 0} className=${B_PRIMARY} onClick=${() => c.assignMany(t.id, ranked.slice(0, bestN).map(r => r.v.id))}><${Icon} n="Zap" s=${16} />En iyi ${bestN} gönüllüyü ata</button>
+      </div>
+      <ul>
+        ${ranked.slice(0, 8).map(r => html`<li key=${r.v.id} className="flex items-center gap-3 p-3 border-b border-line last:border-0">
+          <div className="grid place-items-center h-10 w-10 shrink-0 rounded-md bg-raised border border-line font-display text-lg font-bold">${initials(r.v.name)}</div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-semibold">${r.v.name}</span><${Pill} tone=${r.v.cert === 'approved' ? 'green' : 'orange'}>${r.v.cert === 'approved' ? 'Sertifika onaylı' : 'Onay beklemede'}<//></div>
+            <div className="text-xs text-mute">${r.v.district} · ${fmtKm(r.km)}</div>
+            <div className="mono text-[11px] text-mute">yetenek %${r.parts.skill} · yakınlık %${r.parts.dist} · ${r.v.cert === 'approved' ? 'sertifika onaylı' : 'sertifika bekliyor'} · ekipman ${r.eq ? 'uyumlu' : 'yok'}</div>
+            <div className="mt-1 flex flex-wrap gap-1">${r.matched.map(id => html`<${SkillTag} key=${id} id=${id} hit=${true} />`)}</div>
+          </div>
+          <div className="shrink-0 flex flex-col items-end gap-1.5">
+            <div className=${cx('font-display text-2xl font-bold leading-none tnum', r.score >= 75 ? 'text-green' : r.score >= 50 ? 'text-orange' : 'text-mute')} aria-label=${'Eşleşme skoru yüzde ' + r.score}>%${r.score}</div>
+            <div className="h-1.5 w-16 rounded-sm bg-bg border border-line overflow-hidden"><div className=${cx('h-full', r.score >= 75 ? 'bg-green' : r.score >= 50 ? 'bg-orange' : 'bg-mute')} style=${{ width: r.score + '%' }}></div></div>
+            <button type="button" className=${cx(B_PRIMARY, 'min-h-[38px] px-3 text-sm')} onClick=${() => c.assign(t.id, r.v.id)}>Ata</button>
+          </div>
+        </li>`)}
+      </ul>
+    </div>` : null}
+
+    <div className=${PANEL}>
+      <div className="p-4 border-b border-line"><h3 className="font-display text-xl font-bold tracking-wide">Atanan gönüllüler</h3></div>
+      ${assigned.length ? html`<ul>
+        ${assigned.map(({ v, a }) => html`<li key=${v.id} className="flex flex-wrap items-center gap-3 p-3 border-b border-line last:border-0">
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">${v.name} <span className="text-sm font-normal text-mute">· ${v.district}</span></div>
+            ${a.status === 'declined' ? html`<div className="text-sm text-red">Mazeret: ${a.reason}</div>` : html`<div className="text-xs text-mute">${a.at ? a.at : ''}</div>`}
+          </div>
+          <${Pill} tone=${(SL[a.status] || SL.pending)[0]}>${(SL[a.status] || SL.pending)[1]}<//>
+          ${a.status === 'pending' ? html`<button type="button" className=${cx(B_GHOST, 'min-h-[36px] px-3 text-sm')} onClick=${() => c.viewAs(v.id)}><${Icon} n="Smartphone" s=${15} />Gönüllü ekranında gör</button>` : null}
+        </li>`)}
+      </ul>` : html`<p className="p-4 text-sm text-mute">Henüz atama yapılmadı. Yukarıdaki listeden tek tıkla görev ata.</p>`}
+    </div>
+  </div>`;
+}
+
+function OpsTab({ c, sel, setSel }) {
+  const [form, setForm] = useState(false);
+  const sorted = useMemo(() => c.tasks.slice().sort((a, b) => {
+    const ca = a.status === 'completed' ? 1 : 0, cb = b.status === 'completed' ? 1 : 0;
+    if (ca !== cb) return ca - cb;
+    return URG[a.urgency].rank - URG[b.urgency].rank;
+  }), [c.tasks]);
+  const t = c.tasks.find(x => x.id === sel) || sorted[0];
+  const detailRef = useRef(null);
+  return html`<div className="grid gap-4 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+    <div className="flex flex-col gap-4 min-w-0">
+      ${form ? html`<${TaskForm} onCancel=${() => setForm(false)} onCreate=${f => { c.createTask(f, id => { setSel(id); setForm(false); setTimeout(() => { if (detailRef.current && window.innerWidth < 1024) detailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80); }); }} />` :
+        html`<button type="button" className=${cx(B_PRIMARY, 'w-full min-h-[52px] text-base')} onClick=${() => setForm(true)}><${Icon} n="Plus" s=${20} />Yeni afet görevi oluştur</button>`}
+      <div className=${PANEL}>
+        <div className="p-4 border-b border-line"><h3 className="font-display text-xl font-bold tracking-wide">Görevler</h3></div>
+        <ul>
+          ${sorted.map(x => {
+            const cn = counts(x);
+            const f = cn.accepted + cn.completed;
+            return html`<li key=${x.id} className="border-b border-line last:border-0"><button type="button" onClick=${() => { setSel(x.id); if (detailRef.current && window.innerWidth < 1024) detailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className=${cx('w-full text-left p-3 transition', t && t.id === x.id ? 'bg-raised' : 'hover:bg-raised/60')} aria-current=${t && t.id === x.id}>
+              <span className="flex flex-wrap items-center gap-2">
+                <${Pill} tone=${URG[x.urgency].tone}>${URG[x.urgency].label}<//>
+                <${Pill} tone=${x.status === 'completed' ? 'blue' : x.status === 'active' ? 'green' : 'orange'}>${x.status === 'completed' ? 'Tamamlandı' : x.status === 'active' ? 'Sahada' : 'Açık'}<//>
+                ${cn.pending ? html`<${Pill} tone="orange">${cn.pending} bildirim bekliyor<//>` : null}
+              </span>
+              <span className="mt-1.5 block font-semibold leading-snug">${x.title}</span>
+              <span className="mt-1 flex items-center gap-3 text-xs text-mute"><span className="inline-flex items-center gap-1"><${Icon} n="MapPin" s=${12} />${x.district}</span><span className="tnum">${f}/${x.needed} gönüllü</span></span>
+            </button></li>`;
+          })}
+        </ul>
+      </div>
+      <div className=${PANEL}>
+        <div className="p-4 border-b border-line"><h3 className="font-display text-xl font-bold tracking-wide">Canlı akış</h3></div>
+        <ul className="p-3 flex flex-col gap-2.5" aria-live="polite">
+          ${c.feed.slice(0, 7).map(f => html`<li key=${f.id} className="flex gap-3 text-sm"><span className="mono text-xs text-mute pt-0.5">${f.time}</span><span className=${cx('mt-1.5 h-2 w-2 shrink-0 rounded-full', DOT[f.tone] || 'bg-mute')}></span><span className="min-w-0">${f.text}</span></li>`)}
+        </ul>
+      </div>
+    </div>
+    <div ref=${detailRef} className="min-w-0 scroll-mt-32">${t ? html`<${TaskDetail} c=${c} t=${t} key=${t.id} />` : null}</div>
+  </div>`;
+}
+
+function PoolTab({ c }) {
+  const [q, setQ] = useState('');
+  const [fSkill, setFSkill] = useState('');
+  const [fBlood, setFBlood] = useState('');
+  const [fDist, setFDist] = useState('');
+  const [fStat, setFStat] = useState('');
+  const [fCert, setFCert] = useState('');
+  const list = c.volunteers.filter(v =>
+    (!q || v.name.toLowerCase().includes(q.toLowerCase())) &&
+    (!fSkill || v.skills.includes(fSkill)) && (!fBlood || v.blood === fBlood) &&
+    (!fDist || v.district === fDist) && (!fStat || v.status === fStat) && (!fCert || v.cert === fCert));
+  const any = q || fSkill || fBlood || fDist || fStat || fCert;
+  const reset = () => { setQ(''); setFSkill(''); setFBlood(''); setFDist(''); setFStat(''); setFCert(''); };
+  return html`<div className="flex flex-col gap-4">
+    <div className=${cx(PANEL, 'p-4')}>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="sm:col-span-2 lg:col-span-1"><label htmlFor="p-q" className="sr-only">Ada göre ara</label><div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-mute"><${Icon} n="Search" s=${16} /></span><input id="p-q" className=${cx(FIELD, 'pl-9')} placeholder="Ad ara" value=${q} onInput=${e => setQ(e.target.value)} /></div></div>
+        <div><label htmlFor="p-skill" className="sr-only">Yetenek</label><select id="p-skill" className=${FIELD} value=${fSkill} onChange=${e => setFSkill(e.target.value)}><option value="">Tüm yetenekler</option>${SKILLS.map(s => html`<option key=${s.id} value=${s.id}>${s.short || s.label}</option>`)}</select></div>
+        <div><label htmlFor="p-blood" className="sr-only">Kan grubu</label><select id="p-blood" className=${FIELD} value=${fBlood} onChange=${e => setFBlood(e.target.value)}><option value="">Tüm kan grupları</option>${BLOODS.map(b => html`<option key=${b} value=${b}>${b}</option>`)}</select></div>
+        <div><label htmlFor="p-dist" className="sr-only">İlçe</label><select id="p-dist" className=${FIELD} value=${fDist} onChange=${e => setFDist(e.target.value)}><option value="">Tüm ilçeler</option>${DIST.map(d => html`<option key=${d.n} value=${d.n}>${d.n}</option>`)}</select></div>
+        <div><label htmlFor="p-stat" className="sr-only">Müsaitlik</label><select id="p-stat" className=${FIELD} value=${fStat} onChange=${e => setFStat(e.target.value)}><option value="">Tüm durumlar</option>${Object.keys(STAT).map(k => html`<option key=${k} value=${k}>${STAT[k].label}</option>`)}</select></div>
+        <div><label htmlFor="p-cert" className="sr-only">Sertifika</label><select id="p-cert" className=${FIELD} value=${fCert} onChange=${e => setFCert(e.target.value)}><option value="">Tüm sertifikalar</option><option value="approved">Onaylı</option><option value="pending">Beklemede</option></select></div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-mute">
+        <span><span className="font-semibold text-ink tnum">${list.length}</span> gönüllü listeleniyor</span>
+        ${any ? html`<button type="button" className="underline underline-offset-2 hover:text-ink min-h-[32px]" onClick=${reset}>Filtreleri temizle</button>` : null}
+      </div>
+    </div>
+    ${list.length ? html`<ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      ${list.map(v => html`<li key=${v.id} className=${cx(PANEL, 'p-4 flex flex-col gap-3 min-w-0')}>
+        <div className="flex items-start gap-3">
+          <div className="grid place-items-center h-11 w-11 shrink-0 rounded-md bg-raised border border-line font-display text-xl font-bold">${initials(v.name)}</div>
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold leading-tight">${v.name}</div>
+            <div className="text-sm text-mute">${v.district}, ${v.city}</div>
+          </div>
+          <span className="mono text-sm font-medium rounded-sm border border-red/50 bg-red/10 text-red px-2 py-0.5">${v.blood}</span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">${v.skills.map(id => html`<${SkillTag} key=${id} id=${id} />`)}</div>
+        <div className="text-xs text-mute">${v.equip.length ? 'Ekipman: ' + v.equip.join(', ') : 'Ekipman bildirilmedi'}</div>
+        <div className="flex flex-wrap items-center gap-2 mt-auto">
+          <${Pill} tone=${STAT[v.status].tone}>${STAT[v.status].label}<//>
+          <${Pill} tone=${v.cert === 'approved' ? 'green' : 'orange'}>${v.cert === 'approved' ? 'Onaylı' : 'Beklemede'}<//>
+          <button type="button" className=${cx(v.cert === 'approved' ? B_GHOST : B_GREEN, 'ml-auto min-h-[36px] px-3 text-sm')} onClick=${() => c.toggleCert(v.id)}>${v.cert === 'approved' ? 'Onayı kaldır' : 'Sertifikayı onayla'}</button>
+        </div>
+      </li>`)}
+    </ul>` : html`<div className=${cx(PANEL, 'p-8 text-center text-mute')}>Bu filtrelerle eşleşen gönüllü yok. Filtreleri gevşetmeyi dene.</div>`}
+  </div>`;
+}
+
+function AdminPanel({ c }) {
+  const [tab, setTab] = useState('ops');
+  const [sel, setSel] = useState('t1');
+  useEffect(() => {
+    const f = c.focus;
+    if (f.n && f.n !== FOCUS_SEEN) {
+      FOCUS_SEEN = f.n;
+      if (f.tab) setTab(f.tab);
+      if (f.task) setSel(f.task);
+    }
+  }, [c.focus.n]);
+  const total = c.volunteers.length;
+  const field = c.volunteers.filter(v => v.status === 'on_mission').length;
+  const avail = c.volunteers.filter(v => v.status === 'available').length;
+  const openT = c.tasks.filter(t => t.status !== 'completed');
+  const crit = openT.filter(t => t.urgency === 'kritik').length;
+  const done = c.tasks.filter(t => t.status === 'completed').length;
+  const pendingCert = c.volunteers.filter(v => v.cert === 'pending').length;
+  const tabs = [['ops', 'Görev ve Eşleştirme', 'ClipboardList'], ['map', 'Saha Haritası', 'Map'], ['pool', 'Gönüllü Havuzu', 'Users']];
+  return html`<div className="flex flex-col gap-5">
+    <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+      <${Kpi} icon="Users" tone="blue" label="Toplam kayıtlı gönüllü" value=${total} sub=${avail + ' müsait · ' + pendingCert + ' sertifika onay bekliyor'} />
+      <${Kpi} icon="Activity" tone="green" label="Sahadaki aktif gönüllü" value=${field} sub="Görevi kabul edip sahaya çıkanlar" live=${true} />
+      <${Kpi} icon="Siren" tone="red" label="Açık acil görev" value=${openT.length} sub=${crit + ' kritik görev'} />
+      <${Kpi} icon="CheckCircle2" tone="orange" label="Tamamlanan görev" value=${done} sub="Bu operasyonda kapatılanlar" />
+    </div>
+    <div role="tablist" aria-label="Koordinasyon bölümleri" className="flex gap-1 overflow-x-auto border-b border-line">
+      ${tabs.map(([k, l, ic]) => html`<button key=${k} type="button" role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)} className=${cx('inline-flex items-center gap-2 whitespace-nowrap px-4 min-h-[46px] font-semibold border-b-2 -mb-px transition', tab === k ? 'border-orange text-orange' : 'border-transparent text-mute hover:text-ink')}><${Icon} n=${ic} s=${17} />${l}</button>`)}
+    </div>
+    ${tab === 'ops' ? html`<${OpsTab} c=${c} sel=${sel} setSel=${setSel} />` : null}
+    ${tab === 'map' ? html`<${FieldMap} c=${c} sel=${sel} setSel=${setSel} goOps=${() => setTab('ops')} />` : null}
+    ${tab === 'pool' ? html`<${PoolTab} c=${c} />` : null}
+  </div>`;
+}
+
+/* ---------- Gönüllü paneli ---------- */
+function AlertCard({ c, t, v, blocked }) {
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  const REASONS = ['Sağlık sorunum var', 'Bölgeden uzağım', 'Gerekli ekipmanım yok', 'Başka bir görevdeyim', 'Aile / ev acil durumu', 'Diğer'];
+  const km = Math.hypot(v.x - t.x, v.y - t.y) * KM;
+  const cn = counts(t);
+  return html`<section className="rounded-md border-2 border-red bg-panel alarm overflow-hidden" aria-label="Acil görev çağrısı">
+    <div className="flex items-center gap-2 bg-red px-4 py-2.5 text-bg">
+      <span className="blink"><${Icon} n="BellRing" s=${20} /></span>
+      <span className="font-display text-xl font-bold tracking-wide">ACİL GÖREV ÇAĞRISI</span>
+      <span className="ml-auto text-sm font-semibold">${URG[t.urgency].label}</span>
+    </div>
+    <div className="p-4 flex flex-col gap-4">
+      <h2 className="font-display text-3xl font-bold leading-tight">${t.title}</h2>
+      <dl className="grid grid-cols-2 gap-2 text-sm">
+        <div className="rounded-md bg-bg border border-line p-2.5"><dt className="text-mute text-xs">Bölge</dt><dd className="font-semibold">${t.region ? t.region + ' · ' : ''}${t.district}</dd></div>
+        <div className="rounded-md bg-bg border border-line p-2.5"><dt className="text-mute text-xs">Sana uzaklık</dt><dd className="font-semibold tnum">${fmtKm(km)}</dd></div>
+        <div className="rounded-md bg-bg border border-line p-2.5"><dt className="text-mute text-xs">Gereken ekip</dt><dd className="font-semibold tnum">${t.needed} gönüllü</dd></div>
+        <div className="rounded-md bg-bg border border-line p-2.5"><dt className="text-mute text-xs">Kabul eden</dt><dd className="font-semibold tnum">${cn.accepted + cn.completed} kişi</dd></div>
+      </dl>
+      <div className="flex flex-wrap gap-1.5">${t.skills.map(id => html`<${SkillTag} key=${id} id=${id} hit=${v.skills.includes(id)} />`)}</div>
+      ${blocked ? html`<p className="text-sm text-orange rounded-md border border-orange/50 bg-orange/10 p-3">Şu an aktif bir görevin var. Yeni görevi kabul etmek için önce mevcut görevini tamamla.</p>` : null}
+      ${!declining ? html`<div className="grid gap-2 sm:grid-cols-2">
+        <button type="button" disabled=${blocked} className=${cx(B_GREEN, 'min-h-[56px] text-lg')} onClick=${() => c.respond(t.id, v.id, 'accept')}><${Icon} n="CheckCircle2" s=${22} />Kabul Et</button>
+        <button type="button" className=${cx(B_RED, 'min-h-[56px] text-base')} onClick=${() => setDeclining(true)}><${Icon} n="XCircle" s=${20} />Reddet (Mazeret Bildir)</button>
+      </div>` : html`<div className="flex flex-col gap-3 rounded-md border border-line bg-bg p-3">
+        <fieldset className="flex flex-col gap-2"><legend className="text-sm font-semibold mb-1">Mazeretini seç</legend>
+          ${REASONS.map(r => html`<label key=${r} className=${cx('flex items-center gap-3 rounded-md border px-3 min-h-[44px] cursor-pointer', reason === r ? 'border-orange bg-orange/10' : 'border-line')}><input type="radio" name=${'reason-' + t.id} checked=${reason === r} onChange=${() => setReason(r)} className="h-4 w-4 accent-orange" /><span>${r}</span></label>`)}
+        </fieldset>
+        ${reason === 'Diğer' ? html`<div><label htmlFor=${'note-' + t.id} className="sr-only">Mazeret açıklaması</label><input id=${'note-' + t.id} className=${FIELD} placeholder="Kısaca açıkla" value=${note} onInput=${e => setNote(e.target.value)} /></div>` : null}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <button type="button" disabled=${!reason || (reason === 'Diğer' && !note.trim())} className=${B_PRIMARY} onClick=${() => c.respond(t.id, v.id, 'decline', reason === 'Diğer' ? 'Diğer: ' + note.trim() : reason)}>Mazeretimi gönder</button>
+          <button type="button" className=${B_GHOST} onClick=${() => setDeclining(false)}>Vazgeç</button>
+        </div>
+      </div>`}
+    </div>
+  </section>`;
+}
+
+function MissionCard({ c, t, v }) {
+  const [checked, setChecked] = useState({});
+  const [confirm, setConfirm] = useState(false);
+  const done = Object.values(checked).filter(Boolean).length;
+  const a = t.assembly;
+  return html`<section className="rounded-md border-2 border-green bg-panel overflow-hidden" aria-label="Aktif görev">
+    <div className="flex items-center gap-2 bg-green px-4 py-2.5 text-bg">
+      <${Icon} n="ShieldCheck" s=${20} />
+      <span className="font-display text-xl font-bold tracking-wide">GÖREV AKTİF</span>
+      <span className="ml-auto text-sm font-semibold">${URG[t.urgency].label}</span>
+    </div>
+    <div className="p-4 flex flex-col gap-5">
+      <h2 className="font-display text-3xl font-bold leading-tight">${t.title}</h2>
+      <div className="flex flex-col gap-2">
+        <h3 className="text-sm font-semibold text-mute inline-flex items-center gap-2"><${Icon} n="MapPin" s=${15} />Toplanma alanı</h3>
+        <${MiniMap} a=${a} />
+        <div className="font-semibold">${a.name}</div>
+        <div className="text-sm text-mute">${a.addr}</div>
+        <div className="flex flex-wrap items-center gap-2"><span className="mono text-sm rounded-sm bg-bg border border-line px-2 py-1 select-all">${fmtCoord(a.lat, a.lng)}</span><${CopyBtn} c=${c} text=${a.lat.toFixed(4) + ', ' + a.lng.toFixed(4)} label="Konumu kopyala" /></div>
+        <p className="text-xs text-mute">Konum simüle edilmiş koordinattır.</p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <h3 className="text-sm font-semibold text-mute inline-flex items-center gap-2"><${Icon} n="Phone" s=${15} />Ekip lideri</h3>
+        <div className="rounded-md bg-bg border border-line p-3 flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1"><div className="font-semibold">${t.leader.name}</div><div className="text-sm text-mute">${t.leader.role}</div><div className="mono mt-1 select-all">${t.leader.phone}</div></div>
+          <${CopyBtn} c=${c} text=${t.leader.phone} label="Numarayı kopyala" />
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-mute inline-flex items-center gap-2"><${Icon} n="ClipboardList" s=${15} />Görev talimatları</h3><span className="text-xs text-mute tnum">${done}/${t.steps.length} adım</span></div>
+        <ol className="flex flex-col gap-2">
+          ${t.steps.map((s, i) => html`<li key=${i}><label className=${cx('flex items-start gap-3 rounded-md border p-3 cursor-pointer min-h-[48px]', checked[i] ? 'border-green/50 bg-green/10' : 'border-line bg-bg')}>
+            <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-green" checked=${!!checked[i]} onChange=${() => setChecked(x => ({ ...x, [i]: !x[i] }))} />
+            <span className=${cx('text-sm', checked[i] ? 'text-mute line-through' : '')}><span className="font-semibold">${i + 1}.</span> ${s}</span>
+          </label></li>`)}
+        </ol>
+      </div>
+      ${!confirm ? html`<button type="button" className=${cx(B_GREEN, 'min-h-[52px] text-base')} onClick=${() => setConfirm(true)}><${Icon} n="CheckCircle2" s=${20} />Görevi Tamamla</button>` :
+        html`<div className="rounded-md border border-line bg-bg p-3 flex flex-col gap-2"><p className="text-sm">Görevi tamamlandı olarak bildirmek istediğine emin misin? Durumun tekrar Müsait olacak.</p><div className="grid grid-cols-2 gap-2"><button type="button" className=${B_GREEN} onClick=${() => c.complete(t.id, v.id)}>Evet, tamamla</button><button type="button" className=${B_GHOST} onClick=${() => setConfirm(false)}>Vazgeç</button></div></div>`}
+    </div>
+  </section>`;
+}
+
+function RegisterForm({ c, onDone, onCancel }) {
+  const [f, setF] = useState({ name: '', blood: 'A Rh+', city: 'İstanbul', district: 'Kadıköy', emName: '', emPhone: '', skills: [], equip: [], status: 'available' });
+  const [custom, setCustom] = useState('');
+  const [err, setErr] = useState({});
+  const set = (k, v) => setF(s => ({ ...s, [k]: v }));
+  const tog = (k, id) => set(k, f[k].includes(id) ? f[k].filter(x => x !== id) : f[k].concat([id]));
+  const submit = e => {
+    e.preventDefault();
+    const er = {};
+    if (f.name.trim().length < 3) er.name = 'Ad ve soyadını yaz.';
+    if (f.emName.trim().length < 2) er.emName = 'Acil durum kişisinin adını yaz.';
+    if (!f.skills.length) er.skills = 'En az bir yetenek seç.';
+    setErr(er);
+    if (Object.keys(er).length) return;
+    c.register({ ...f, name: f.name.trim(), emName: f.emName.trim(), emPhone: f.emPhone.trim() });
+    onDone();
+  };
+  const addCustom = () => { const x = custom.trim(); if (x && !f.equip.includes(x)) set('equip', f.equip.concat([x])); setCustom(''); };
+  const equipAll = EQUIP.concat(f.equip.filter(x => !EQUIP.includes(x)));
+  return html`<form onSubmit=${submit} className=${cx(PANEL, 'p-4 flex flex-col gap-5')} noValidate>
+    <div><h2 className="font-display text-3xl font-bold leading-tight">Gönüllü kaydı</h2><p className="text-sm text-mute">Bilgilerin koordinasyon merkezine anında iletilir. Sertifika doğrulaması sonrası görev eşleştirmede öne çıkarsın.</p></div>
+    <${Field} id="r-name" label="Ad Soyad" error=${err.name}><input id="r-name" className=${FIELD} value=${f.name} onInput=${e => set('name', e.target.value)} autoComplete="name" /><//>
+    <div className="grid grid-cols-2 gap-3">
+      <${Field} id="r-blood" label="Kan grubu"><select id="r-blood" className=${FIELD} value=${f.blood} onChange=${e => set('blood', e.target.value)}>${BLOODS.map(b => html`<option key=${b} value=${b}>${b}</option>`)}</select><//>
+      <${Field} id="r-city" label="İl"><select id="r-city" className=${FIELD} value=${f.city} onChange=${e => set('city', e.target.value)}><option value="İstanbul">İstanbul</option></select><//>
+    </div>
+    <${Field} id="r-dist" label="İlçe"><select id="r-dist" className=${FIELD} value=${f.district} onChange=${e => set('district', e.target.value)}>${DIST.map(d => html`<option key=${d.n} value=${d.n}>${d.n}</option>`)}</select><//>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <${Field} id="r-em" label="Acil durum kişisi" error=${err.emName}><input id="r-em" className=${FIELD} value=${f.emName} onInput=${e => set('emName', e.target.value)} placeholder="Ad Soyad" /><//>
+      <${Field} id="r-emp" label="Acil durum telefonu"><input id="r-emp" className=${FIELD} inputMode="tel" value=${f.emPhone} onInput=${e => set('emPhone', e.target.value)} placeholder="05xx xxx xx xx" /><//>
+    </div>
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium text-mute">Yetenek ve sertifikalar (çoklu seçim)</span>
+      <div className="flex flex-wrap gap-2">${SKILLS.map(s => html`<${Chip} key=${s.id} on=${f.skills.includes(s.id)} icon=${s.icon} onClick=${() => tog('skills', s.id)}>${s.label}<//>`)}</div>
+      ${err.skills ? html`<p className="text-sm text-red">${err.skills}</p>` : null}
+    </div>
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium text-mute">Ekipman</span>
+      <div className="flex flex-wrap gap-2">${equipAll.map(x => html`<${Chip} key=${x} on=${f.equip.includes(x)} onClick=${() => tog('equip', x)}>${x}<//>`)}</div>
+      <div className="flex gap-2"><label htmlFor="r-custom" className="sr-only">Başka ekipman ekle</label><input id="r-custom" className=${FIELD} placeholder="Başka ekipman ekle" value=${custom} onInput=${e => setCustom(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} /><button type="button" className=${B_GHOST} onClick=${addCustom}>Ekle</button></div>
+    </div>
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium text-mute">Müsaitlik durumu</span>
+      <${Seg} label="Müsaitlik" value=${f.status} onChange=${v => set('status', v)} options=${[
+        { v: 'available', l: 'Aktif / Müsait', cls: 'bg-green text-bg' }, { v: 'on_mission', l: 'Görevde', cls: 'bg-orange text-bg' }, { v: 'passive', l: 'Pasif', cls: 'bg-mute text-bg' }]} />
+    </div>
+    <div className="grid grid-cols-2 gap-2"><button type="submit" className=${cx(B_PRIMARY, 'min-h-[52px]')}>Kaydı tamamla</button><button type="button" className=${cx(B_GHOST, 'min-h-[52px]')} onClick=${onCancel}>Vazgeç</button></div>
+  </form>`;
+}
+
+function ProfileTab({ c, v, onRegister }) {
+  return html`<div className="flex flex-col gap-4">
+    <div className=${cx(PANEL, 'p-4 flex flex-col gap-4')}>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-medium text-mute">Müsaitlik durumun</span>
+        <${Seg} label="Müsaitlik" value=${v.status} onChange=${s => c.setStatus(v.id, s)} options=${[
+          { v: 'available', l: 'Aktif / Müsait', cls: 'bg-green text-bg' }, { v: 'on_mission', l: 'Görevde', cls: 'bg-orange text-bg' }, { v: 'passive', l: 'Pasif', cls: 'bg-mute text-bg' }]} />
+      </div>
+      <dl className="grid grid-cols-2 gap-2 text-sm">
+        <div className="rounded-md bg-bg border border-line p-2.5"><dt className="text-xs text-mute">Kan grubu</dt><dd className="mono font-medium text-red">${v.blood}</dd></div>
+        <div className="rounded-md bg-bg border border-line p-2.5"><dt className="text-xs text-mute">Konum</dt><dd className="font-semibold">${v.district}, ${v.city}</dd></div>
+        <div className="rounded-md bg-bg border border-line p-2.5 col-span-2"><dt className="text-xs text-mute">Acil durum kişisi</dt><dd className="font-semibold">${v.emName}${v.emPhone ? html`<span className="mono font-normal text-mute select-all"> · ${v.emPhone}</span>` : null}</dd></div>
+      </dl>
+      <div><div className="text-sm font-medium text-mute mb-1.5">Yetenekler</div><div className="flex flex-wrap gap-1.5">${v.skills.map(id => html`<${SkillTag} key=${id} id=${id} />`)}</div></div>
+      <div><div className="text-sm font-medium text-mute mb-1.5">Ekipman</div><p className="text-sm">${v.equip.length ? v.equip.join(', ') : 'Bildirilmedi'}</p></div>
+      <div className="flex items-center gap-2"><${Pill} tone=${v.cert === 'approved' ? 'green' : 'orange'}>${v.cert === 'approved' ? 'Sertifikaların onaylı' : 'Sertifika onayı bekleniyor'}<//></div>
+    </div>
+    <button type="button" className=${cx(B_GHOST, 'min-h-[52px]')} onClick=${onRegister}><${Icon} n="UserPlus" s=${18} />Yeni gönüllü kaydı oluştur</button>
+  </div>`;
+}
+
+function VolunteerPanel({ c }) {
+  const v = c.volunteers.find(x => x.id === c.curId) || c.volunteers[0];
+  const [tab, setTab] = useState('gorev');
+  const [reg, setReg] = useState(false);
+  const mine = c.tasks.map(t => ({ t, a: t.assignments[v.id] })).filter(x => x.a);
+  const pending = mine.filter(x => x.a.status === 'pending' && x.t.status !== 'completed');
+  const active = mine.find(x => x.a.status === 'accepted' && x.t.status !== 'completed');
+  const history = mine.filter(x => x.a.status === 'completed' || x.a.status === 'declined');
+  const pKey = pending.map(p => p.t.id).join(',');
+  useEffect(() => {
+    const fresh = pending.filter(p => !ALERTED.has(v.id + ':' + p.t.id));
+    if (fresh.length) {
+      fresh.forEach(p => ALERTED.add(v.id + ':' + p.t.id));
+      if (c.sound) playAlarm();
+    }
+  }, [pKey, v.id]);
+  const st = STAT[v.status];
+  return html`<div className="mx-auto w-full max-w-[480px] flex flex-col gap-4">
+    <div className=${cx(PANEL, 'p-4 flex flex-col gap-3')}>
+      <div className="flex items-center gap-3">
+        <div className="grid place-items-center h-12 w-12 shrink-0 rounded-md bg-orange text-bg font-display text-2xl font-bold">${initials(v.name)}</div>
+        <div className="min-w-0 flex-1"><div className="font-display text-2xl font-bold leading-tight truncate">${v.name}</div><div className="text-sm text-mute">${v.district} · <span className="mono text-red">${v.blood}</span></div></div>
+        <button type="button" className=${cx(B_GHOST, 'min-h-[44px] w-11 px-0')} aria-pressed=${c.sound} aria-label=${c.sound ? 'Sesli uyarıyı kapat' : 'Sesli uyarıyı aç'} onClick=${() => c.setSound(!c.sound)}><${Icon} n=${c.sound ? 'Volume2' : 'VolumeX'} s=${18} /></button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2"><${Pill} tone=${st.tone}>${st.label}<//><${Pill} tone=${v.cert === 'approved' ? 'green' : 'orange'}>${v.cert === 'approved' ? 'Sertifika onaylı' : 'Onay beklemede'}<//></div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="demo-acc" className="text-xs text-mute">Demo hesabı (başka bir gönüllü olarak görüntüle)</label>
+        <select id="demo-acc" className=${FIELD} value=${v.id} onChange=${e => { c.setCurId(e.target.value); setReg(false); }}>${c.volunteers.map(x => html`<option key=${x.id} value=${x.id}>${x.name} · ${x.district}</option>`)}</select>
+      </div>
+    </div>
+    ${reg ? html`<${RegisterForm} c=${c} onDone=${() => { setReg(false); setTab('gorev'); }} onCancel=${() => setReg(false)} />` : html`<${Fragment}>
+      <div role="tablist" aria-label="Gönüllü bölümleri" className="grid grid-cols-2 gap-1 p-1 rounded-md bg-panel border border-line">
+        ${[['gorev', 'Görevlerim', 'Siren'], ['profil', 'Profil', 'User']].map(([k, l, ic]) => html`<button key=${k} type="button" role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)} className=${cx('inline-flex items-center justify-center gap-2 min-h-[44px] rounded-sm font-semibold transition', tab === k ? 'bg-orange text-bg' : 'text-mute hover:text-ink')}><${Icon} n=${ic} s=${17} />${l}${k === 'gorev' && pending.length ? html`<span className="grid place-items-center h-5 min-w-[20px] px-1 rounded-full bg-red text-bg text-xs font-bold">${pending.length}</span>` : null}</button>`)}
+      </div>
+      ${tab === 'gorev' ? html`<${Fragment}>
+        ${pending.map(p => html`<${AlertCard} key=${p.t.id + v.id} c=${c} t=${p.t} v=${v} blocked=${!!active} />`)}
+        ${active ? html`<${MissionCard} key=${active.t.id + v.id} c=${c} t=${active.t} v=${v} />` : null}
+        ${!pending.length && !active ? html`<div className=${cx(PANEL, 'p-6 text-center flex flex-col items-center gap-2')}>
+          <span className="text-mute"><${Icon} n=${v.status === 'passive' ? 'Moon' : 'Radio'} s=${32} /></span>
+          <h2 className="font-display text-2xl font-bold">${v.status === 'passive' ? 'Şu an pasifsin' : 'Çağrı bekleniyor'}</h2>
+          <p className="text-sm text-mute max-w-[34ch]">${v.status === 'passive' ? 'Pasif gönüllülere görev atanmaz. Hazır olduğunda Profil sekmesinden durumunu Müsait yap.' : 'Koordinasyon merkezi yeteneğine uygun bir görev atadığında burada alarm kartı çıkar.'}</p>
+        </div>` : null}
+        ${history.length ? html`<div className=${PANEL}>
+          <div className="p-4 border-b border-line"><h3 className="font-display text-xl font-bold tracking-wide">Geçmiş görevler</h3></div>
+          <ul>${history.map(({ t, a }) => html`<li key=${t.id} className="p-3 border-b border-line last:border-0 flex items-start gap-3"><div className="min-w-0 flex-1"><div className="font-medium text-sm">${t.title}</div>${a.status === 'declined' ? html`<div className="text-xs text-mute">Mazeret: ${a.reason}</div>` : null}</div><${Pill} tone=${a.status === 'completed' ? 'green' : 'red'}>${a.status === 'completed' ? 'Tamamlandı' : 'Reddedildi'}<//></li>`)}</ul>
+        </div>` : null}
+      <//>` : html`<${ProfileTab} c=${c} v=${v} onRegister=${() => setReg(true)} />`}
+    <//>`}
+  </div>`;
+}
+
+/* ---------- Sunum rehberi ve proje özeti ---------- */
+function DemoCard({ c }) {
+  const { demo, demoSteps: steps } = c;
+  if (!demo.open) return null;
+  const done = demo.i >= steps.length;
+  const s = steps[demo.i];
+  return html`<aside aria-label="Sunum rehberi" className="fixed z-[65] w-[360px] max-w-[calc(100vw-32px)] max-sm:left-4 max-sm:w-auto max-sm:max-w-none rounded-md border-2 border-orange bg-panel shadow-lg" style=${{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)', right: 'max(16px, env(safe-area-inset-right, 0px))' }}>
+    <div className="p-4 flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-2 font-display text-sm font-bold tracking-widest text-orange"><${Icon} n="Presentation" s=${16} />SUNUM MODU</span>
+        <span className="flex items-center gap-2 text-xs text-mute tnum">${done ? 'Tamamlandı' : 'Adım ' + (demo.i + 1) + ' / ' + steps.length}
+          <button type="button" aria-label="Sunum rehberini kapat" className="p-1 text-mute hover:text-ink" onClick=${c.toggleDemo}><${Icon} n="X" s=${16} /></button>
+        </span>
+      </div>
+      <div className="flex gap-1" aria-hidden="true">${steps.map((_, i) => html`<span key=${i} className=${cx('h-1.5 flex-1 rounded-sm', i < demo.i ? 'bg-green' : i === demo.i ? 'bg-orange' : 'bg-line')}></span>`)}</div>
+      ${done ? html`<${Fragment}>
+        <h2 className="font-display text-2xl font-bold leading-tight">Sunum tamamlandı</h2>
+        <p className="text-sm text-mute">Kayıttan atamaya, alarmdan kabule, haritadan çevrimdışı moda kadar tüm akış çalıştı. İstersen baştan başlat ya da soruları yanıtlarken uygulamayı serbestçe kullan.</p>
+        <div className="grid grid-cols-2 gap-2"><button type="button" className=${B_PRIMARY} onClick=${c.restartDemo}><${Icon} n="RotateCcw" s=${16} />Baştan başlat</button><button type="button" className=${B_GHOST} onClick=${c.toggleDemo}>Kapat</button></div>
+      <//>` : html`<${Fragment}>
+        <h2 className="font-display text-2xl font-bold leading-tight">${s.title}</h2>
+        <p className="text-sm text-mute">${s.text}</p>
+        <button type="button" className=${cx(B_PRIMARY, 'w-full')} onClick=${c.runDemo}><${Icon} n="Play" s=${16} />${s.btn}</button>
+      <//>`}
+    </div>
+  </aside>`;
+}
+
+const AboutSec = ({ title, children }) => html`<section className="flex flex-col gap-2"><h3 className="font-display text-xl font-bold tracking-wide text-orange">${title}</h3>${children}</section>`;
+function AboutModal({ onClose }) {
+  useEffect(() => {
+    const k = e => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+  const FEATS = [
+    ['UserPlus', 'Kayıt ve yetkinlik profili', 'Kan grubu, ilçe, acil durum kişisi, dokuz yetenek, ekipman ve müsaitlik durumu.'],
+    ['ShieldCheck', 'Sertifika doğrulama', 'Koordinatör sertifikayı onaylar veya beklemeye alır. Onaylılar eşleştirmede öne geçer.'],
+    ['Zap', 'Akıllı eşleştirme', 'Müsait, yeteneği uyan ve yakın gönüllüler skorla ve gerekçesiyle sıralanır.'],
+    ['BellRing', 'Alarm, kabul ve ret', 'Gönüllü görevi kabul eder veya mazeret bildirerek reddeder. Kabulde talimat ve toplanma alanı açılır.'],
+    ['Activity', 'Canlı koordinasyon', 'Atama anında gönüllü ekranına düşer, kabul edilince sahadaki sayı artar.'],
+    ['Map', 'Saha haritası', 'İlçe bazında gönüllü yoğunluğu ve aciliyete göre renklenen görev noktaları.'],
+    ['WifiOff', 'Çevrimdışı hazırlık', 'Bağlantı kopunca veri önbelleğe alınır, işlemler sıraya girer ve bağlantı gelince gönderilir (simülasyon).']
+  ];
+  const W = [['Yetenek eşleşmesi', '%45', 'Gerekli yeteneklerin kaçına sahip'], ['Yakınlık', '%35', '45 km\'ye kadar doğrusal azalır'], ['Sertifika', '%12', 'Onaylı 1, beklemede 0,55'], ['Ekipman', '%8', 'Göreve uygun ekipmanı var mı']];
+  return html`<div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-bg/80 sm:p-6" onClick=${onClose}>
+    <div role="dialog" aria-modal="true" aria-labelledby="about-title" className="w-full sm:max-w-3xl max-h-[92%] overflow-y-auto rounded-t-lg sm:rounded-lg border border-line bg-panel" onClick=${e => e.stopPropagation()}>
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-panel p-4">
+        <div><h2 id="about-title" className="font-display text-3xl font-bold leading-tight">Afet Gönüllü Ağı</h2><p className="text-sm text-mute">Gönüllü kaydı, yetkinlik doğrulama ve konuma göre görev dağıtımı. Çalışan prototip.</p></div>
+        <button type="button" aria-label="Kapat" className=${cx(B_GHOST, 'w-11 px-0 shrink-0')} onClick=${onClose}><${Icon} n="X" s=${18} /></button>
+      </div>
+      <div className="flex flex-col gap-6 p-4" style=${{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}>
+        <${AboutSec} title="Problem"><p className="text-sm">Afet anında gönüllü sayısı hızla artar. Kimin hangi yeteneğe sahip olduğu, kimin müsait ve olay yerine yakın olduğu ise çoğu zaman telefon ve mesaj gruplarıyla takip edilir. Doğru kişiyi doğru göreve geç göndermek sahada zaman kaybettirir.</p><//>
+        <${AboutSec} title="Çözüm"><p className="text-sm">Gönüllüler yetenek, sertifika ve ekipman bilgileriyle bir kez kayıt olur. Koordinatör bir görev açtığında sistem müsait, yeteneği uyan ve yakın gönüllüleri skorla sıralar. Koordinatör tek tıkla atar, gönüllü telefonunda alarmla görevi kabul eder veya mazeretle reddeder.</p><//>
+        <${AboutSec} title="Özellikler">
+          <ul className="grid gap-2 sm:grid-cols-2">${FEATS.map(f => html`<li key=${f[1]} className="flex gap-3 rounded-md border border-line bg-bg p-3"><span className="mt-0.5 text-orange shrink-0"><${Icon} n=${f[0]} s=${18} /></span><span className="min-w-0"><span className="block font-semibold text-sm">${f[1]}</span><span className="block text-xs text-mute">${f[2]}</span></span></li>`)}</ul>
+        <//>
+        <${AboutSec} title="Eşleştirme nasıl çalışır">
+          <p className="text-sm">Aday olmak için gönüllünün Müsait olması ve en az bir gerekli yeteneğe sahip olması gerekir. Adaylar dört ölçütle puanlanır ve her aday kartında ölçütlerin değeri açıkça görünür.</p>
+          <ul className="grid gap-2 sm:grid-cols-2">${W.map(w => html`<li key=${w[0]} className="flex items-baseline gap-3 rounded-md border border-line bg-bg p-3"><span className="font-display text-2xl font-bold text-orange tnum">${w[1]}</span><span className="min-w-0"><span className="block font-semibold text-sm">${w[0]}</span><span className="block text-xs text-mute">${w[2]}</span></span></li>`)}</ul>
+        <//>
+        <${AboutSec} title="Teknik yapı"><p className="text-sm">React, Tailwind CSS ve Lucide ikonlarıyla tek dosyalık web uygulaması. Veri tarayıcıda saklanır (localStorage): her ziyaretçi kendi kopyasıyla çalışır ve başkasının verisini görmez. İki panel aynı durumu okuduğu için bir panelde yapılan atama diğerinde anında görünür. Cihazlar arası canlı çalışma bir sunucu gerektirir ve yol haritasındadır.</p><//>
+        <${AboutSec} title="Sınırlar ve yol haritası">
+          <p className="text-sm">Bu sürüm bir prototiptir: sunucu, SMS veya push bildirimi, GPS ve gerçek kimlik doğrulama yoktur. Sonraki aşamalar:</p>
+          <ol className="list-decimal pl-5 text-sm flex flex-col gap-1"><li>Sunucu ve veritabanı ile cihazlar arası canlı ortak veri</li><li>Telefonla giriş ve rol bazlı yetkilendirme</li><li>Push ve SMS bildirimi</li><li>Belge yükleyerek sertifika doğrulama</li><li>İzinli GPS konumu ve gerçek harita</li><li>Gerçek çevrimdışı senkronizasyon ve KVKK uyumu</li></ol>
+        <//>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------- Uygulama ---------- */
+const SYNC = {
+  local: { label: 'Yerel mod', tone: 'mute', hint: 'Veri yalnızca bu tarayıcıda tutuluyor.' },
+  connecting: { label: 'Bağlanıyor', tone: 'orange', hint: 'Ortak veriye bağlanılıyor.' },
+  live: { label: 'Canlı ortak veri', tone: 'green', hint: 'Bu sayfayı açan her cihaz aynı veriyi görür.' },
+  view: { label: 'İzleme modu', tone: 'orange', hint: 'Canlı izleyebilirsin, bu cihazdan değişiklik yapamazsın.' },
+  slow: { label: 'Bağlantı yavaş', tone: 'orange', hint: 'Ortak veriye ulaşılamıyor, görünen veri güncel olmayabilir.' }
+};
+function Header({ c }) {
+  const sy = SYNC[c.sync] || SYNC.local;
+  const pend = c.pendingForCur;
+  return html`<header className="sticky z-50 bg-panel border-b border-line" style=${{ top: 'env(safe-area-inset-top, 0px)' }}>
+    <div className="wrap py-3 flex flex-wrap items-center gap-x-4 gap-y-3">
+      <div className="flex items-center gap-3 min-w-0 mr-auto">
+        <div className="grid place-items-center h-10 w-10 shrink-0 rounded-md bg-orange text-bg"><${Icon} n="Siren" s=${22} /></div>
+        <div className="min-w-0"><div className="font-display text-2xl font-bold leading-none tracking-wide">Afet Gönüllü Ağı</div><div className="text-xs text-mute truncate">Kayıt · Doğrulama · Görev Dağıtımı</div></div>
+      </div>
+      <nav aria-label="Görünüm seç" className="order-3 sm:order-none w-full sm:w-[360px] grid grid-cols-2 gap-1 p-1 rounded-md bg-bg border border-line">
+        <button type="button" aria-pressed=${c.role === 'volunteer'} onClick=${() => c.setRole('volunteer')} className=${cx('relative inline-flex items-center justify-center gap-2 min-h-[44px] rounded-sm font-semibold transition', c.role === 'volunteer' ? 'bg-orange text-bg' : 'text-mute hover:text-ink')}><${Icon} n="Smartphone" s=${17} />Gönüllü Paneli${pend > 0 ? html`<span className="grid place-items-center h-5 min-w-[20px] px-1 rounded-full bg-red text-bg text-xs font-bold blink">${pend}</span>` : null}</button>
+        <button type="button" aria-pressed=${c.role === 'admin'} onClick=${() => c.setRole('admin')} className=${cx('inline-flex items-center justify-center gap-2 min-h-[44px] rounded-sm font-semibold transition', c.role === 'admin' ? 'bg-orange text-bg' : 'text-mute hover:text-ink')}><${Icon} n="LayoutDashboard" s=${17} />Koordinasyon</button>
+      </nav>
+      <span title=${sy.hint} className=${cx('inline-flex items-center gap-2 rounded-md border px-3 min-h-[44px] text-sm font-semibold', TONE[sy.tone])}><span className=${cx('h-2 w-2 rounded-full', DOT[sy.tone], c.sync === 'connecting' && 'blink')}></span>${sy.label}</span>
+      <button type="button" onClick=${() => c.setAbout(true)} className=${cx(B_GHOST, 'min-h-[44px] px-3 text-sm')}><${Icon} n="Info" s=${17} />Proje</button>
+      <button type="button" aria-pressed=${c.demo.open} onClick=${c.toggleDemo} className=${cx(BTN, 'min-h-[44px] px-3 text-sm border', c.demo.open ? 'border-orange bg-orange text-bg' : 'border-orange text-orange hover:bg-orange/10')}><${Icon} n="Presentation" s=${17} />Sunum Modu</button>
+      <button type="button" role="switch" aria-checked=${c.online} onClick=${c.toggleOnline} className=${cx('inline-flex items-center gap-2 min-h-[44px] rounded-md border px-3 font-semibold text-sm transition', c.online ? 'border-green/60 text-green bg-green/10' : 'border-orange text-orange bg-orange/10')}>
+        <${Icon} n=${c.online ? 'Wifi' : 'WifiOff'} s=${18} />${c.online ? 'Çevrimiçi' : 'Çevrimdışı'}${c.queue.length ? html`<span className="rounded-sm bg-orange text-bg px-1.5 text-xs tnum">${c.queue.length}</span>` : null}
+      </button>
+    </div>
+    ${!c.online ? html`<div className="bg-orange/15 border-t border-orange/50 text-orange text-sm"><div className="wrap py-2 flex flex-wrap items-center gap-x-4 gap-y-1"><span className="inline-flex items-center gap-2 font-semibold"><${Icon} n="HardDrive" s=${16} />Çevrimdışı mod</span><span>Veriler cihaza önbelleklendi (son senkron ${c.lastSync}). ${c.queue.length ? c.queue.length + ' işlem bağlantı gelince gönderilecek.' : 'Bekleyen işlem yok.'}</span></div></div>` : null}
+  </header>`;
+}
+
+function Toasts({ items, dismiss, lift }) {
+  return html`<div className=${cx('fixed inset-x-0 bottom-0 z-[70] flex flex-col items-center gap-2 pointer-events-none', lift && 'max-sm:mb-56')} style=${{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)', paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))', paddingRight: 'max(16px, env(safe-area-inset-right, 0px))' }} aria-live="polite">
+    ${items.map(t => html`<div key=${t.id} role="status" className=${cx('pointer-events-auto w-full max-w-md flex items-center gap-3 rounded-md border bg-panel px-4 py-3 shadow-lg', t.tone === 'green' ? 'border-green' : t.tone === 'red' ? 'border-red' : t.tone === 'orange' ? 'border-orange' : 'border-line')}>
+      <span className="min-w-0 flex-1 text-sm">${t.msg}</span>
+      ${t.action ? html`<button type="button" className=${cx(B_PRIMARY, 'min-h-[36px] px-3 text-sm')} onClick=${() => { t.action.fn(); dismiss(t.id); }}>${t.action.label}</button>` : null}
+      <button type="button" aria-label="Kapat" className="text-mute hover:text-ink p-1" onClick=${() => dismiss(t.id)}><${Icon} n="X" s=${16} /></button>
+    </div>`)}
+  </div>`;
+}
+
+function App() {
+  const init = useMemo(loadState, []);
+  const [volunteers, setVolunteers] = useState(init.volunteers);
+  const [tasks, setTasks] = useState(init.tasks);
+  const [feed, setFeed] = useState(init.feed || []);
+  const [curId, setCurId] = useState(init.curId || 'v1');
+  const [role, setRoleS] = useState(() => {
+    const h = (location.hash || '').replace('#', '');
+    if (h === 'gonullu') return 'volunteer';
+    if (h === 'koordinasyon') return 'admin';
+    return window.innerWidth < 768 ? 'volunteer' : 'admin';
+  });
+  const [online, setOnline] = useState(true);
+  const [queue, setQueue] = useState([]);
+  const [lastSync, setLastSync] = useState(nowStr());
+  const [sound, setSound] = useState(true);
+  const [toasts, setToasts] = useState([]);
+  const [demo, setDemo] = useState({ open: false, i: 0 });
+  const [about, setAbout] = useState(false);
+  const [focus, setFocus] = useState({ n: 0, tab: null, task: null });
+  const demoRef = useRef({ taskId: null, ids: [] });
+  const goTo = (tab, task) => setFocus(f => ({ n: f.n + 1, tab, task }));
+
+  const setRole = r => {
+    setRoleS(r);
+    try { history.replaceState(null, '', '#' + (r === 'admin' ? 'koordinasyon' : 'gonullu')); } catch (e) { /* yoksay */ }
+  };
+  useEffect(() => {
+    const on = () => {
+      const h = (location.hash || '').replace('#', '');
+      if (h === 'gonullu') setRoleS('volunteer'); else if (h === 'koordinasyon') setRoleS('admin');
+    };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  useEffect(() => {
+    try { localStorage.setItem(KEY, JSON.stringify({ volunteers, tasks, feed, curId })); } catch (e) { /* önbellek kullanılamıyor */ }
+  }, [volunteers, tasks, feed, curId]);
+
+  const toast = (msg, tone, action) => {
+    const id = 'n' + Date.now() + Math.random();
+    setToasts(t => t.concat([{ id, msg, tone, action }]).slice(-3));
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), action ? 9000 : 4500);
+  };
+  const dismiss = id => setToasts(t => t.filter(x => x.id !== id));
+  const log = (text, tone) => setFeed(f => [{ id: 'f' + Date.now() + Math.random(), time: nowStr(), text, tone }].concat(f).slice(0, 14));
+  const enqueue = label => { if (!online) setQueue(q => q.concat([{ id: Date.now() + Math.random(), label }])); };
+
+  /* Canlı ortak veri: tek belgelik durum (gönüllüler, görevler, akış). Veritabanı yoksa yerel çalışır. */
+  const [sync, setSync] = useState('local');
+  const syncRef = useRef({ id: 'd' + Math.random().toString(36).slice(2, 8), seq: 0, ready: false, readOnly: false, doc: null, busy: false, timer: null, applied: null, written: null, flush: null });
+  const latest = useRef(null);
+  latest.current = { volunteers, tasks, feed };
+  const blocked = () => {
+    if (syncRef.current.readOnly) {
+      toast('Bu cihazda yalnızca izleme izni var. Değişiklik yapabilmek için sayfanın sahibi sana düzenleme izni vermeli.', 'orange');
+      return true;
+    }
+    return false;
+  };
+  useEffect(() => {
+    const S = syncRef.current;
+    let off = null, dead = false, slow = null;
+    const flush = async () => {
+      if (S.busy || !S.doc || S.readOnly) return;
+      S.busy = true;
+      try {
+        for (;;) {
+          const cur = latest.current;
+          if (S.written && S.written.v === cur.volunteers && S.written.t === cur.tasks && S.written.f === cur.feed) break;
+          S.written = { v: cur.volunteers, t: cur.tasks, f: cur.feed };
+          S.seq += 1;
+          await S.doc.set({ volunteers: cur.volunteers, tasks: cur.tasks, feed: cur.feed, by: S.id, seq: S.seq, at: Date.now() });
+        }
+      } catch (e) {
+        S.written = null;
+        if (e && e.code === 'invalid_argument') { S.readOnly = true; setSync('view'); } else { setSync('slow'); }
+      }
+      S.busy = false;
+    };
+    S.flush = flush;
+    (async () => {
+      const cl = window.claude;
+      if (!cl || !cl.use) return;
+      let db = null;
+      try { db = await cl.use('db'); } catch (e) { db = null; }
+      if (!db || dead) return;
+      let canWrite = null;
+      try { const u = await cl.use('user'); canWrite = u ? await u.can('data.write') : null; } catch (e) { canWrite = null; }
+      if (dead) return;
+      S.readOnly = canWrite === false;
+      S.doc = db.doc('app/state');
+      setSync('connecting');
+      slow = setTimeout(() => { if (!S.ready) setSync('slow'); }, 10000);
+      off = S.doc.onSnapshot(snap => {
+        if (dead) return;
+        if (snap.exists) {
+          const d = snap.data() || {};
+          if (d.by === S.id && d.seq <= S.seq) { S.ready = true; setSync(S.readOnly ? 'view' : 'live'); return; }
+          if (!Array.isArray(d.volunteers) || !Array.isArray(d.tasks)) return;
+          const v = JSON.parse(JSON.stringify(d.volunteers)), t = JSON.parse(JSON.stringify(d.tasks)), f = JSON.parse(JSON.stringify(d.feed || []));
+          S.applied = { v, t, f };
+          S.ready = true;
+          setVolunteers(v); setTasks(t); setFeed(f);
+          setSync(S.readOnly ? 'view' : 'live');
+        } else if (!snap.metadata.fromCache && !S.ready) {
+          S.ready = true;
+          setSync(S.readOnly ? 'view' : 'live');
+          if (!S.readOnly) flush();
+        }
+      }, err => { if (!dead) setSync(err && err.code === 'revoked' ? 'local' : 'slow'); });
+    })();
+    return () => { dead = true; if (off) off(); if (slow) clearTimeout(slow); };
+  }, []);
+  useEffect(() => {
+    const S = syncRef.current;
+    if (!S.ready || S.readOnly || !S.doc) return;
+    const same = o => o && o.v === volunteers && o.t === tasks && o.f === feed;
+    if (same(S.applied) || same(S.written)) return;
+    if (!online) return;
+    clearTimeout(S.timer);
+    S.timer = setTimeout(() => { if (S.flush) S.flush(); }, 250);
+  }, [volunteers, tasks, feed, online, sync]);
+
+  const toggleOnline = () => {
+    if (online) {
+      setOnline(false);
+      toast('Çevrimdışı mod: veriler cihaza önbelleklendi. İşlemler sıraya alınır.', 'orange');
+    } else {
+      setOnline(true);
+      setLastSync(nowStr());
+      toast(queue.length ? queue.length + ' bekleyen işlem senkronize edildi.' : 'Bağlantı yeniden kuruldu.', 'green');
+      setQueue([]);
+    }
+  };
+
+  const viewAs = id => { setCurId(id); setRole('volunteer'); };
+  const assign = (taskId, volId) => {
+    if (blocked()) return;
+    const v = volunteers.find(x => x.id === volId), t = tasks.find(x => x.id === taskId);
+    if (!v || !t) return;
+    setTasks(ts => ts.map(x => x.id !== taskId ? x : { ...x, assignments: { ...x.assignments, [volId]: { status: 'pending', at: nowStr() } } }));
+    log(v.name + '\'a görev bildirimi gönderildi: ' + t.title, 'orange');
+    toast(v.name + '\'a görev bildirimi gönderildi.', 'green', { label: 'Gönüllü ekranında gör', fn: () => viewAs(volId) });
+  };
+  const assignMany = (taskId, ids) => {
+    if (blocked()) return;
+    const t = tasks.find(x => x.id === taskId);
+    if (!t || !ids.length) return;
+    const at = nowStr();
+    setTasks(ts => ts.map(x => x.id !== taskId ? x : { ...x, assignments: ids.reduce((o, id) => ({ ...o, [id]: { status: 'pending', at } }), { ...x.assignments }) }));
+    log(ids.length + ' gönüllüye toplu görev bildirimi gönderildi: ' + t.title, 'orange');
+    toast(ids.length + ' gönüllüye görev bildirimi gönderildi.', 'green', { label: 'İlkini gönüllü ekranında gör', fn: () => viewAs(ids[0]) });
+  };
+  const createTask = (f, done) => {
+    if (blocked()) return;
+    const id = 't' + Date.now();
+    const t = { id, title: f.title, urgency: f.urgency, district: f.district, region: f.region, needed: f.needed, skills: f.skills, status: 'open', assignments: {}, created: nowStr(), ...posIn(f.district, id, 2), ...makeBrief(f.district, f.skills, id) };
+    const n = rankFor(volunteers, t).length;
+    setTasks(ts => [t].concat(ts));
+    log('Yeni görev: ' + t.title, URG[t.urgency].tone);
+    toast('Görev oluşturuldu. ' + n + ' uygun gönüllü bulundu.', 'green');
+    done(id);
+  };
+  const respond = (taskId, volId, kind, reason) => {
+    if (blocked()) return;
+    const v = volunteers.find(x => x.id === volId), t = tasks.find(x => x.id === taskId);
+    if (!v || !t) return;
+    if (kind === 'accept') {
+      setTasks(ts => ts.map(x => x.id !== taskId ? x : { ...x, status: x.status === 'completed' ? 'completed' : 'active', assignments: { ...x.assignments, [volId]: { status: 'accepted', at: nowStr() } } }));
+      setVolunteers(vs => vs.map(x => x.id === volId ? { ...x, status: 'on_mission' } : x));
+      log(v.name + ' görevi kabul etti: ' + t.title, 'green');
+      toast('Görevi kabul ettin. Talimatlar aşağıda.', 'green');
+      enqueue('Görev kabulü: ' + t.title);
+    } else {
+      setTasks(ts => ts.map(x => x.id !== taskId ? x : { ...x, assignments: { ...x.assignments, [volId]: { status: 'declined', reason, at: nowStr() } } }));
+      log(v.name + ' görevi reddetti (' + reason + '): ' + t.title, 'red');
+      toast('Mazeretin koordinasyon merkezine iletildi.', 'orange');
+      enqueue('Mazeret bildirimi: ' + t.title);
+    }
+  };
+  const complete = (taskId, volId) => {
+    if (blocked()) return;
+    const v = volunteers.find(x => x.id === volId), t = tasks.find(x => x.id === taskId);
+    if (!v || !t) return;
+    const doneCount = counts(t).completed + 1;
+    setTasks(ts => ts.map(x => x.id !== taskId ? x : { ...x, status: doneCount >= x.needed ? 'completed' : x.status, assignments: { ...x.assignments, [volId]: { ...x.assignments[volId], status: 'completed', at: nowStr() } } }));
+    setVolunteers(vs => vs.map(x => x.id === volId ? { ...x, status: 'available' } : x));
+    log(v.name + ' görevini tamamladı: ' + t.title, 'blue');
+    toast('Görev tamamlandı. Teşekkürler! Durumun Müsait olarak güncellendi.', 'green');
+    enqueue('Görev tamamlama: ' + t.title);
+  };
+  const closeTask = taskId => {
+    if (blocked()) return;
+    const t = tasks.find(x => x.id === taskId);
+    if (!t) return;
+    const freed = Object.entries(t.assignments).filter(([, a]) => a.status === 'accepted').map(([id]) => id);
+    setTasks(ts => ts.map(x => x.id !== taskId ? x : { ...x, status: 'completed', assignments: Object.fromEntries(Object.entries(x.assignments).map(([id, a]) => [id, a.status === 'accepted' ? { ...a, status: 'completed' } : a.status === 'pending' ? { ...a, status: 'cancelled' } : a])) }));
+    setVolunteers(vs => vs.map(x => freed.includes(x.id) ? { ...x, status: 'available' } : x));
+    log('Görev kapatıldı: ' + t.title, 'blue');
+    toast('Görev tamamlandı olarak kapatıldı.', 'green');
+  };
+  const toggleCert = id => {
+    if (blocked()) return;
+    const v = volunteers.find(x => x.id === id);
+    if (!v) return;
+    const next = v.cert === 'approved' ? 'pending' : 'approved';
+    setVolunteers(vs => vs.map(x => x.id === id ? { ...x, cert: next } : x));
+    log(v.name + ' sertifika durumu: ' + (next === 'approved' ? 'Onaylandı' : 'Beklemeye alındı'), next === 'approved' ? 'green' : 'orange');
+  };
+  const setStatus = (id, status) => {
+    if (blocked()) return;
+    setVolunteers(vs => vs.map(x => x.id === id ? { ...x, status } : x));
+    enqueue('Müsaitlik güncellemesi');
+  };
+  const register = f => {
+    if (blocked()) return;
+    const id = 'v' + Date.now();
+    const v = { id, name: f.name, blood: f.blood, city: f.city, district: f.district, emName: f.emName, emPhone: f.emPhone, skills: f.skills, equip: f.equip, status: f.status, cert: 'pending', phone: '', ...posIn(f.district, id) };
+    setVolunteers(vs => vs.concat([v]));
+    setCurId(id);
+    log(v.name + ' gönüllü olarak kayıt oldu (sertifika onayı bekliyor)', 'blue');
+    toast('Kaydın alındı. Sertifika doğrulaması koordinasyon merkezinde bekliyor.', 'green');
+    enqueue('Yeni gönüllü kaydı');
+  };
+  const resetDemo = () => {
+    if (blocked()) return;
+    const s = seed();
+    setVolunteers(s.volunteers); setTasks(s.tasks); setFeed(s.feed); setCurId(s.curId); setQueue([]);
+    ALERTED.clear();
+    toast('Örnek veri başa döndürüldü.', 'blue');
+  };
+
+  const D = () => demoRef.current;
+  const demoSteps = [
+    { title: 'Afet bölgesinden ihtiyaç geldi', text: 'Koordinasyon merkezini aç. Sistemde 40 kayıtlı gönüllü ve 4 açık görev var.', btn: 'Merkezi aç',
+      run: () => { resetDemo(); setOnline(true); demoRef.current = { taskId: null, ids: [] }; setRole('admin'); goTo('ops', 't1'); } },
+    { title: 'Yeni acil görev oluştur', text: 'Bölge 7 çadırkent için gıda ve su dağıtımı: yüksek aciliyet, 3 gönüllü, lojistik ve iaşe yeteneği.', btn: 'Görevi oluştur',
+      run: () => createTask({ title: 'Bölge 7 Çadırkent Gıda ve Su Dağıtımı', urgency: 'yuksek', district: 'Maltepe', region: 'Bölge 7', needed: 3, skills: ['lojistik', 'asci'] }, id => { demoRef.current.taskId = id; goTo('ops', id); }) },
+    { title: 'Akıllı eşleştirme', text: 'Sistem yalnızca müsait ve yeteneği uyan gönüllüleri bulur. Yetenek, yakınlık, sertifika ve ekipmana göre skorlar.', btn: 'Önerileri göster',
+      run: () => { const el = document.getElementById('suggestions'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+    { title: 'Tek tıkla ata', text: 'En yüksek skorlu 3 gönüllüye görev bildirimi gönder.', btn: 'Önerilenleri ata',
+      run: () => { const t = tasks.find(x => x.id === D().taskId); if (!t) return; const ids = rankFor(volunteers, t).slice(0, t.needed).map(r => r.v.id); demoRef.current.ids = ids; assignMany(t.id, ids); } },
+    { title: 'Gönüllünün telefonunda alarm çalar', text: 'En yüksek skorlu gönüllünün ekranına geç: acil görev kartı ve sesli uyarı.', btn: 'Gönüllü ekranına geç',
+      run: () => { if (D().ids[0]) viewAs(D().ids[0]); } },
+    { title: 'Gönüllü görevi kabul eder', text: 'Kabul edince toplanma alanı, ekip lideri ve adım adım talimatlar açılır.', btn: 'Gönüllü kabul etsin',
+      run: () => { if (D().ids[0]) respond(D().taskId, D().ids[0], 'accept'); } },
+    { title: 'Sahadaki gönüllü sayısı artar', text: 'Koordinasyona dön: "Sahadaki aktif gönüllü" 3 iken 4 oldu, görevin doluluk çubuğu güncellendi.', btn: 'Koordinasyona dön',
+      run: () => { setRole('admin'); goTo('ops', D().taskId); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+    { title: 'Saha haritasında görev noktası', text: 'Görev noktaları aciliyete göre renklenir. Daireler ilçedeki gönüllü yoğunluğunu gösterir.', btn: 'Haritayı aç',
+      run: () => { setRole('admin'); goTo('map', D().taskId); } },
+    { title: 'İnternet kesilirse', text: 'Bağlantı koptu: gönüllü görevi tamamlar, işlem cihazda sıraya alınır ve bağlantı gelince gider.', btn: 'Bağlantıyı kes ve görevi tamamla',
+      run: () => { if (online) toggleOnline(); if (D().ids[0]) complete(D().taskId, D().ids[0]); setQueue(q => q.concat([{ id: Date.now(), label: 'Görev tamamlama' }])); } },
+    { title: 'Bağlantı geri gelir', text: 'Bekleyen işlem sunucuya gönderilir ve veriler eşitlenir (simülasyon).', btn: 'Bağlantıyı geri aç',
+      run: () => { if (!online) toggleOnline(); } }
+  ];
+  const runDemo = () => { const s = demoSteps[demo.i]; if (!s) return; s.run(); setDemo(d => ({ ...d, i: d.i + 1 })); };
+  const restartDemo = () => setDemo({ open: true, i: 0 });
+  const toggleDemo = () => setDemo(d => d.open ? { open: false, i: d.i } : { open: true, i: 0 });
+
+  const pendingForCur = tasks.filter(t => t.status !== 'completed' && t.assignments[curId] && t.assignments[curId].status === 'pending').length;
+  const c = { volunteers, tasks, feed, role, setRole, curId, setCurId, online, toggleOnline, queue, lastSync, sound, setSound, toast, viewAs, assign, assignMany, createTask, respond, complete, closeTask, toggleCert, setStatus, register, pendingForCur, demo, demoSteps, runDemo, restartDemo, toggleDemo, setAbout, focus, sync };
+
+  return html`<${Fragment}>
+    <${Header} c=${c} />
+    <main className="wrap py-5 pb-28">
+      ${sync === 'view' ? html`<div className="mb-4 rounded-md border border-orange/50 bg-orange/10 text-orange text-sm p-3 inline-flex items-center gap-2"><${Icon} n="Eye" s=${16} />İzleme modu: değişiklikleri canlı izleyebilirsin, bu cihazdan değişiklik yapılamaz.</div>` : null}
+      ${role === 'volunteer' ? html`<${VolunteerPanel} c=${c} />` : html`<${AdminPanel} c=${c} />`}
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 text-xs text-mute border-t border-line pt-4">
+        <span>Simülasyon: veriler yalnızca bu tarayıcıda tutulur. Gerçek bildirim, konum ve sertifika doğrulaması yoktur.</span>
+        <button type="button" className="underline underline-offset-2 hover:text-ink min-h-[32px]" onClick=${resetDemo}>Örnek veriyi sıfırla</button>
+      </div>
+    </main>
+    <${DemoCard} c=${c} />
+    ${about ? html`<${AboutModal} onClose=${() => setAbout(false)} />` : null}
+    <${Toasts} items=${toasts} dismiss=${dismiss} lift=${demo.open} />
+  <//>`;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+</body>
+</html>
